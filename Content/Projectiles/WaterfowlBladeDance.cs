@@ -43,6 +43,7 @@ public sealed class WaterfowlBladeDance : ModProjectile
         public int MaxAge;
         public bool IsOffhand;
         public float EllipseRotation;
+        
     }
 
     private readonly List<PhantomSlashArc> _slashArcs = new(44);
@@ -52,6 +53,25 @@ public sealed class WaterfowlBladeDance : ModProjectile
     private int _stepIndex;
     private bool _finisherDamageDealt;
     private Vector2 _smoothAim = Vector2.UnitX;
+    // Поля для синхронизации мечей с реальными ударами
+    private float _mainBladeAngle;
+    private float _offBladeAngle;
+    private float _mainBladeScaleTilt = 1f;
+    private float _offBladeScaleTilt = 1f;
+    private int _bladeSnapFlashTicks;
+    // Добавь эти поля в класс WaterfowlBladeDance:
+    private float _targetMainBladeAngle;
+    private float _targetOffBladeAngle;
+    private float _smoothMainBladeAngle;
+    private float _smoothOffBladeAngle;
+    private float _blurIntensity;
+    internal bool IsInFlurryPhase => _phase == DancePhase.Flurry;
+    internal Vector2 SmoothAim => _smoothAim;
+    internal float BlurIntensity => _blurIntensity;
+    internal int DanceTicks => _danceTicks;
+    internal float MainBladeAngle => _smoothMainBladeAngle;
+    internal float OffBladeAngle => _smoothOffBladeAngle;
+    
 
     // Резервный профиль на случай, если в Profile.SwingTrail не задан
     private static readonly EffectDrawing.SwingTrailProfile FallbackSteelTrail = new(
@@ -139,16 +159,31 @@ public sealed class WaterfowlBladeDance : ModProjectile
             int aimDir = _smoothAim.X >= 0f ? 1 : -1;
             owner.ChangeDir(aimDir);
 
-            bool burstBeat = (_danceTicks % 6) == 0;
-            if (burstBeat)
-                gracePlayer.TriggerGhostStep(6);
+            // Чередуем резкий выпад к курсору (6 тиков) и короткую разгрузку (4 тика)
+            int cycle = _danceTicks % 10;
+            float targetBodyRot;
 
-            float moveSpeed = burstBeat ? 12.8f : 5.6f;
-            owner.velocity = Vector2.Lerp(owner.velocity, _smoothAim * moveSpeed, burstBeat ? 0.58f : 0.18f);
+            if (cycle < 6)
+            {
+                float dashT = cycle / 5f;
+                float dashSpeed = MathHelper.Lerp(17.5f, 7.0f, dashT);
+                owner.velocity = Vector2.Lerp(owner.velocity, _smoothAim * dashSpeed, 0.55f);
+                targetBodyRot = 0.34f * aimDir; // Чёткий боевой наклон вперёд (~20°) без переворота
+                _blurIntensity = MathHelper.Lerp(_blurIntensity, 1f, 0.45f);
+            }
+            else
+            {
+                owner.velocity *= 0.82f;
+                targetBodyRot = 0.08f * aimDir;
+                _blurIntensity = MathHelper.Lerp(_blurIntensity, 0.1f, 0.30f);
+            }
+
             owner.fallStart = (int)(owner.position.Y / 16f);
-
             owner.fullRotationOrigin = owner.Size * 0.5f;
-            owner.fullRotation = MathF.Sin(_danceTicks * 0.42f) * 0.20f * aimDir;
+            owner.fullRotation = MathHelper.Lerp(owner.fullRotation, targetBodyRot, 0.35f);
+
+            if (owner.legFrame.Height > 0)
+                owner.legFrame.Y = owner.legFrame.Height * 5;
 
             Projectile.Center = owner.MountedCenter + _smoothAim * (bladeLen * 0.22f);
             Projectile.rotation = _smoothAim.ToRotation();
@@ -158,7 +193,6 @@ public sealed class WaterfowlBladeDance : ModProjectile
             {
                 SpawnNextDanceSlash(owner, bladeLen, gracePlayer, cfg);
 
-                // На каждом втором такте добавляем парный удар второй рукой для плотной объёмной сферы
                 if (_stepIndex % 2 == 0)
                     SpawnNextDanceSlash(owner, bladeLen * 0.96f, gracePlayer, cfg);
 
@@ -171,9 +205,16 @@ public sealed class WaterfowlBladeDance : ModProjectile
                 }
             }
 
-            float armSwing = MathF.Sin(_danceTicks * 0.68f) * 1.35f;
-            owner.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.Full, _smoothAim.ToRotation() - MathHelper.PiOver2 + armSwing);
-            owner.SetCompositeArmBack(true, Player.CompositeArmStretchAmount.Full, _smoothAim.ToRotation() - MathHelper.PiOver2 - armSwing);
+            // Плавная дуэльная восьмёрка двух клинков в противофазе вокруг направления курсора
+            float wave = _danceTicks * 0.34f * aimDir;
+            float baseRot = _smoothAim.ToRotation();
+            _smoothMainBladeAngle = MathHelper.WrapAngle(baseRot + MathF.Sin(wave) * 1.35f);
+            _smoothOffBladeAngle = MathHelper.WrapAngle(baseRot - MathF.Sin(wave) * 1.35f + MathF.Cos(wave) * 0.45f);
+            _mainBladeScaleTilt = 0.88f + 0.12f * MathF.Cos(wave);
+            _offBladeScaleTilt = 0.88f - 0.12f * MathF.Cos(wave);
+
+            owner.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.Full, _smoothMainBladeAngle - MathHelper.PiOver2);
+            owner.SetCompositeArmBack(true, Player.CompositeArmStretchAmount.Full, _smoothOffBladeAngle - MathHelper.PiOver2);
 
             _danceTicks++;
         }
@@ -239,7 +280,7 @@ public sealed class WaterfowlBladeDance : ModProjectile
             if (!_finisherDamageDealt && _phaseTicks == 2 && Projectile.owner == Main.myPlayer)
             {
                 _finisherDamageDealt = true;
-                int finDamage = (int)MathF.Round(Projectile.damage * cfg.FinisherDamageMultiplier);
+                int baseFinDamage = (int)MathF.Round(Projectile.damage * cfg.FinisherDamageMultiplier);
                 float rSq = cfg.FinisherRadius * cfg.FinisherRadius;
 
                 for (int i = 0; i < Main.maxNPCs; i++)
@@ -250,8 +291,27 @@ public sealed class WaterfowlBladeDance : ModProjectile
 
                     if (Vector2.DistanceSquared(owner.MountedCenter, npc.Center) <= rSq)
                     {
+                        // Считываем все накопленные метки Ваджры (+2% за штуку) и разряжаем их
+                        float markMult = gracePlayer.ConsumeFinisherMultiplier(npc);
+                        int finalDamage = (int)MathF.Round(baseFinDamage * markMult);
                         int hitDir = npc.Center.X >= owner.MountedCenter.X ? 1 : -1;
-                        npc.SimpleStrikeNPC(finDamage, hitDir, crit: Main.rand.NextBool(4), knockBack: Projectile.knockBack * 1.9f, damageType: DamageClass.Melee);
+
+                        npc.SimpleStrikeNPC(
+                            finalDamage,
+                            hitDir,
+                            crit: Main.rand.NextBool(4),
+                            knockBack: Projectile.knockBack * 1.9f,
+                            damageType: DamageClass.Melee
+                        );
+
+                        if (!Main.dedServ && markMult > 1.01f)
+                        {
+                            for (int s = 0; s < 6; s++)
+                            {
+                                Vector2 sparkVel = Main.rand.NextVector2CircularEdge(9.5f, 9.5f);
+                                gracePlayer.SpawnWindNeedle(npc.Center, sparkVel, cfg.WindNeedleLengthPx * 1.35f, cfg.WindNeedleThicknessPx * 1.15f, 14);
+                            }
+                        }
                     }
                 }
             }
@@ -411,6 +471,19 @@ public sealed class WaterfowlBladeDance : ModProjectile
                 11
             );
         }
+        float activeBladeRot = startAngle + dir * (sweepAngle * 0.65f);
+        float perspectiveCompress = 1f - (tilt * 0.24f);
+
+        if (isOffhand)
+        {
+            // Вторая рука всегда работает на противоходе (+ Pi)
+            _offBladeScaleTilt = perspectiveCompress;
+        }
+        else
+        {
+            _mainBladeScaleTilt = perspectiveCompress;
+        }
+        _bladeSnapFlashTicks = 3;
     }
 
     public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone)
@@ -501,17 +574,38 @@ public sealed class WaterfowlBladeDance : ModProjectile
         // 2. Отрисовка двух клинков в обеих руках по фазам танца
         if (_phase == DancePhase.Flurry)
         {
-            float mainOrbit = _danceTicks * 0.54f * owner.direction;
-            float offOrbit = -_danceTicks * 0.54f * owner.direction + MathHelper.PiOver2;
+            Vector2 mainHandOffset = _smoothMainBladeAngle.ToRotationVector2() * 7f;
+            Vector2 offHandOffset = _smoothOffBladeAngle.ToRotationVector2() * 7f;
 
-            float mainAngle = _smoothAim.ToRotation() + MathF.Sin(mainOrbit) * 1.85f;
-            float offAngle = _smoothAim.ToRotation() + MathF.Sin(offOrbit) * 1.85f;
+            DrawBladeInHand(
+                bladeTex, owner.MountedCenter + mainHandOffset,
+                _smoothMainBladeAngle, grip, tipAngle,
+                scale * _mainBladeScaleTilt,
+                owner.direction < 0, isOffhand: false
+            );
+            DrawBladeInHand(
+                bladeTex, owner.MountedCenter + offHandOffset,
+                _smoothOffBladeAngle, grip, tipAngle,
+                scale * 0.96f * _offBladeScaleTilt,
+                owner.direction > 0, isOffhand: true
+            );
 
-            Vector2 mainHandOffset = new Vector2(MathF.Cos(mainOrbit) * 7f, MathF.Sin(mainOrbit) * 3.5f);
-            Vector2 offHandOffset = new Vector2(MathF.Cos(offOrbit) * 7f, MathF.Sin(offOrbit) * 3.5f);
-
-            DrawBladeInHand(bladeTex, owner.MountedCenter + mainHandOffset, mainAngle, grip, tipAngle, scale, owner.direction < 0, isOffhand: false);
-            DrawBladeInHand(bladeTex, owner.MountedCenter + offHandOffset, offAngle, grip, tipAngle, scale * 0.96f, owner.direction > 0, isOffhand: true);
+            float innerSwirlRot = _danceTicks * 0.42f * owner.direction;
+            EffectDrawing.DrawSwingTrail(
+                pivotWorldPos: owner.MountedCenter,
+                currentAngle: innerSwirlRot,
+                swingDirection: owner.direction,
+                bladeLength: 42f,
+                perspectiveTilt: 0.62f,
+                profile: lmbTrailProfile with
+                {
+                    InnerRadiusRatio = 0.55f,
+                    OuterRadiusRatio = 1.0f,
+                    ArcLengthRadians = 3.8f,
+                    Opacity = 0.42f
+                },
+                fadeMultiplier: 0.85f
+            );
         }
         else if (_phase == DancePhase.VacuumPull)
         {
@@ -686,8 +780,8 @@ public sealed class WaterfowlBladeDance : ModProjectile
         Color afterColor = isOffhand ? new Color(90, 125, 175) : new Color(150, 180, 220);
         Main.EntitySpriteDraw(
             tex, screenPos, null,
-            EffectDrawing.Emission(afterColor, 0.35f),
-            finalRot - 0.16f, origin, scale * 1.03f, fx, 0f
+            EffectDrawing.Emission(afterColor, 0.14f),
+            finalRot - 0.12f, origin, scale * 1.02f, fx, 0f
         );
 
         Color lightTint = Lighting.GetColor((worldHandPos / 16f).ToPoint());
@@ -698,6 +792,131 @@ public sealed class WaterfowlBladeDance : ModProjectile
         Main.EntitySpriteDraw(
             tex, screenPos, null,
             bladeTint,
+            finalRot, origin, scale, fx, 0f
+        );
+    }
+    private static void DrawPlayerSpeedBlur(Player owner, Vector2 moveDir, float intensity)
+    {
+        if (intensity <= 0.05f)
+            return;
+
+        Vector2 smearDir = owner.velocity.LengthSquared() > 1f
+            ? Vector2.Normalize(owner.velocity)
+            : moveDir;
+
+        // 5 плотных полупрозрачных слоёв вдоль вектора скорости создают эффект смазанного силуэта
+        const int blurSamples = 5;
+        for (int i = blurSamples; i >= 1; i--)
+        {
+            float t = i / (float)blurSamples;
+            Vector2 offset = -smearDir * (t * 22f * intensity);
+            float alpha = (1f - t * 0.75f) * 0.32f * intensity;
+
+            Main.PlayerRenderer.DrawPlayer(
+                Main.Camera,
+                owner,
+                owner.position + offset,
+                owner.fullRotation,
+                owner.fullRotationOrigin,
+                shadow: 1f - alpha
+            );
+        }
+
+        // Тонкие серебряные линии скорости поверх смазанного силуэта
+        Texture2D ray = EffectDrawing.PointedStarRay;
+        Vector2 origin = ray.Size() * 0.5f;
+        float rot = smearDir.ToRotation();
+        Vector2 centerScreen = owner.MountedCenter - Main.screenPosition;
+
+        for (int s = -1; s <= 1; s++)
+        {
+            Vector2 perp = new Vector2(-smearDir.Y, smearDir.X) * (s * 11f);
+            Vector2 scale = new((54f * intensity) / ray.Width, 1.5f / ray.Height);
+            Main.EntitySpriteDraw(
+                ray, centerScreen + perp, null,
+                EffectDrawing.Emission(new Color(205, 230, 255), 0.55f * intensity),
+                rot, origin, scale, SpriteEffects.None, 0f
+            );
+        }
+    }
+
+    private static void DrawMirrorDuelistClones(
+        Player owner,
+        Texture2D bladeTex,
+        Vector2 grip,
+        float tipAngle,
+        float scale,
+        Vector2 aimDir,
+        float mainBladeAngle,
+        float offBladeAngle,
+        float bladeLen,
+        int danceTicks)
+    {
+        // Два фантома по бокам/на противоположной стороне вихря, атакующие навстречу игроку
+        float orbitAngle = danceTicks * 0.09f * owner.direction;
+        float mirrorDist = MathHelper.Clamp(bladeLen * 0.62f, 52f, 92f);
+
+        int origDir = owner.direction;
+        float origRot = owner.fullRotation;
+
+        for (int c = 0; c < 2; c++)
+        {
+            // Фантом 0 — строго напротив игрока за центром вихря; Фантом 1 — на фланговой орбите
+            Vector2 mirrorOffset = c == 0
+                ? aimDir * (mirrorDist * 1.15f) + new Vector2(-aimDir.Y, aimDir.X) * (MathF.Sin(orbitAngle) * 26f)
+                : aimDir.RotatedBy(MathHelper.PiOver2 * (c == 1 ? 1 : -1) + MathF.Cos(orbitAngle) * 0.45f) * (mirrorDist * 0.85f);
+
+            Vector2 cloneWorldPos = owner.position + mirrorOffset;
+            Vector2 cloneCenter = owner.MountedCenter + mirrorOffset;
+
+            // Фантом смотрит и бьёт в противоположную сторону (навстречу игроку)
+            owner.direction = -origDir;
+            owner.fullRotation = -origRot * 0.75f;
+
+            float cloneShadow = c == 0 ? 0.52f : 0.66f; // 0 = непрозрачный, 1 = невидимый
+            Main.PlayerRenderer.DrawPlayer(
+                Main.Camera,
+                owner,
+                cloneWorldPos,
+                owner.fullRotation,
+                owner.fullRotationOrigin,
+                shadow: cloneShadow
+            );
+
+            // Отзеркаленные углы клинков фантома, бьющие навстречу
+            float mirrorMainRot = MathHelper.WrapAngle(mainBladeAngle + MathHelper.Pi + (c == 0 ? 0.25f : -0.35f));
+            float mirrorOffRot = MathHelper.WrapAngle(offBladeAngle + MathHelper.Pi - (c == 0 ? 0.25f : -0.35f));
+
+            DrawPhantomBlade(bladeTex, cloneCenter + mirrorMainRot.ToRotationVector2() * 6f, mirrorMainRot, grip, tipAngle, scale * 0.96f, owner.direction < 0, c == 0 ? 0.55f : 0.38f);
+            DrawPhantomBlade(bladeTex, cloneCenter + mirrorOffRot.ToRotationVector2() * 6f, mirrorOffRot, grip, tipAngle, scale * 0.92f, owner.direction > 0, c == 0 ? 0.45f : 0.30f);
+        }
+
+        // Обязательно восстанавливаем состояние реального игрока
+        owner.direction = origDir;
+        owner.fullRotation = origRot;
+    }
+
+    private static void DrawPhantomBlade(
+        Texture2D tex,
+        Vector2 worldHandPos,
+        float rotation,
+        Vector2 grip,
+        float tipAngle,
+        float scale,
+        bool flipVertical,
+        float opacity)
+    {
+        Vector2 origin = grip;
+        if (flipVertical)
+            origin.Y = tex.Height - origin.Y;
+
+        float finalRot = rotation + (flipVertical ? -tipAngle : tipAngle);
+        SpriteEffects fx = flipVertical ? SpriteEffects.FlipVertically : SpriteEffects.None;
+        Vector2 screenPos = worldHandPos - Main.screenPosition;
+
+        Main.EntitySpriteDraw(
+            tex, screenPos, null,
+            EffectDrawing.Emission(new Color(165, 205, 255), opacity),
             finalRot, origin, scale, fx, 0f
         );
     }

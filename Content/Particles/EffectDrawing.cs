@@ -6,6 +6,7 @@ using Microsoft.Xna.Framework.Graphics;
 using ReLogic.Content;
 using Terraria;
 using Terraria.GameContent;
+using Terraria.ID;
 using Terraria.ModLoader;
 using static helluvia01.Content.Particles.EffectDrawing.GlowPresets;
 
@@ -182,6 +183,22 @@ public static class EffectDrawing
         float EdgeSharpness = 5.8f,
         float Opacity = 0.95f
     );
+    private struct SlashBloodStreak
+    {
+        public Vector2 WorldPos;
+        public Vector2 Velocity;
+        public float Length;
+        public float Thickness;
+        public int Age;
+        public int MaxAge;
+    }
+
+    private static readonly List<SlashBloodStreak> _slashBlood = new(160);
+    private static uint _lastBloodUpdateFrame;
+    private static uint _lastBloodSpawnFrame;
+    private static float _prevBloodArcAngle;
+    private static Vector2 _prevBloodPivot;
+
 
 
     private static readonly Dictionary<string, Asset<Texture2D>> textures = new(StringComparer.Ordinal);
@@ -209,7 +226,6 @@ public static class EffectDrawing
     private static Texture2D? _demonicRuneRing;
     public static Texture2D DemonicRuneRing => _demonicRuneRing ??= CreateDemonicRuneRingTexture(512);
     
-
 
 
 
@@ -370,7 +386,8 @@ private static VertexPositionColorTexture[] _silkSteelVertices = new VertexPosit
         }
         _silkSteelLoadFailed = false;
         _swingTrailShader = null;
-            _shaders.Clear();
+        _shaders.Clear();
+        _slashBlood.Clear();
 
         
         
@@ -1269,7 +1286,8 @@ private static VertexPositionColorTexture[] _silkSteelVertices = new VertexPosit
         float perspectiveTilt,
         SwingTrailProfile profile,
         float fadeMultiplier = 1f,
-        float ellipseRotation = 0f)
+        float ellipseRotation = 0f,
+        float? customTiltScaleY = null)
 {
     if (Main.dedServ || fadeMultiplier <= 0.01f || profile.Opacity <= 0.01f)
         return;
@@ -1282,8 +1300,8 @@ private static VertexPositionColorTexture[] _silkSteelVertices = new VertexPosit
         ? Texture(path).Value
         : Main.Assets.Request<Texture2D>("Images/Misc/Perlin", AssetRequestMode.ImmediateLoad).Value;
 
-    const int segments = 48; // 98 вершин (укладывается в буфер 128)
-    float tiltScaleY = 1f - Math.Clamp(perspectiveTilt, 0f, 0.85f) * 0.55f;
+    const int segments = 48;
+    float tiltScaleY = customTiltScaleY ?? (1f - Math.Clamp(perspectiveTilt, 0f, 0.85f) * 0.55f);
     float cosRot = ellipseRotation != 0f ? MathF.Cos(ellipseRotation) : 1f;
         float sinRot = ellipseRotation != 0f ? MathF.Sin(ellipseRotation) : 0f;
 
@@ -1366,6 +1384,32 @@ private static VertexPositionColorTexture[] _silkSteelVertices = new VertexPosit
         null,
         Main.GameViewMatrix.TransformationMatrix
     );
+    // Автоматический выброс крови по дуге лезвия для BlasphemousBlade (ЛКМ)
+    if (profile.OuterColor == new Color(20, 6, 10) && profile.MidColor == new Color(175, 22, 38))
+    {
+        if (_lastBloodSpawnFrame != Main.GameUpdateCount && !Main.gamePaused)
+        {
+            float step = Vector2.DistanceSquared(_prevBloodPivot, pivotWorldPos) < 6400f
+                ? Math.Clamp(MathF.Abs(MathHelper.WrapAngle(currentAngle - _prevBloodArcAngle)), 0.14f, 0.55f)
+                : 0.28f;
+
+            _lastBloodSpawnFrame = Main.GameUpdateCount;
+            _prevBloodArcAngle = currentAngle;
+            _prevBloodPivot = pivotWorldPos;
+
+            SpawnArcBloodParticles(
+                pivotWorldPos,
+                currentAngle,
+                swingDirection,
+                bladeLength * profile.OuterRadiusRatio,
+                perspectiveTilt,
+                step,
+                ellipseRotation
+            );
+        }
+
+        UpdateAndDrawArcBloodParticles();
+    }
 }
 public static void DrawSharpCrossFlare(
         Vector2 screenPos,
@@ -2128,5 +2172,130 @@ public static void DrawSeraphicStarburstAndRunes(
             null,
             Main.GameViewMatrix.TransformationMatrix
         );
+    }
+     private static void SpawnArcBloodParticles(
+        Vector2 pivotWorldPos,
+        float currentAngle,
+        int swingDirection,
+        float bladeLength,
+        float perspectiveTilt,
+        float angularStep = 0.28f,
+        float ellipseRotation = 0f)
+    {
+        if (Main.dedServ || _slashBlood.Count >= 150)
+            return;
+
+        float tiltScaleY = 1f - Math.Clamp(perspectiveTilt, 0f, 0.85f) * 0.55f;
+        float cosRot = ellipseRotation != 0f ? MathF.Cos(ellipseRotation) : 1f;
+        float sinRot = ellipseRotation != 0f ? MathF.Sin(ellipseRotation) : 0f;
+
+        // Заполняем весь сектор, который клинок прошёл за этот тик, чтобы на высокой скорости не было разрывов
+        int samples = Math.Clamp((int)MathF.Ceiling(MathF.Abs(angularStep) / 0.055f), 4, 12);
+
+        for (int i = 0; i < samples; i++)
+        {
+            float backFrac = i / (float)samples;
+            float sampleAngle = currentAngle - angularStep * backFrac * swingDirection;
+            float localAngle = sampleAngle - ellipseRotation;
+
+            float c = MathF.Cos(localAngle);
+            float s = MathF.Sin(localAngle);
+
+            // Единичный вектор от рукояти к точке на дуге с учётом 2.5D-сжатия и наклона эллипса
+            Vector2 localRadial = new(c, s * tiltScaleY);
+            Vector2 worldRadial = ellipseRotation != 0f
+                ? new Vector2(localRadial.X * cosRot - localRadial.Y * sinRot, localRadial.X * sinRot + localRadial.Y * cosRot)
+                : localRadial;
+
+            // Производная по углу движения клинка — точная касательная вдоль дуги взмаха
+            Vector2 localTangent = new(-s * swingDirection, c * tiltScaleY * swingDirection);
+            Vector2 worldTangent = ellipseRotation != 0f
+                ? new Vector2(localTangent.X * cosRot - localTangent.Y * sinRot, localTangent.X * sinRot + localTangent.Y * cosRot)
+                : localTangent;
+
+            Vector2 dirOut = worldRadial.SafeNormalize(Vector2.UnitX);
+            Vector2 dirTangent = worldTangent.SafeNormalize(Vector2.UnitX);
+
+            // Спавн строго на внешней режущей кромке дуги (88%..103% длины клинка)
+            float radius = bladeLength * Main.rand.NextFloat(0.88f, 1.03f);
+            Vector2 spawnPos = pivotWorldPos + worldRadial * radius;
+
+            // Скорость: мощный срыв по касательной + лёгкий выброс наружу от дуги
+            float tangentSpeed = Main.rand.NextFloat(8.5f, 15.5f);
+            float outwardSpeed = Main.rand.NextFloat(2.2f, 5.8f);
+            Vector2 vel = dirTangent * tangentSpeed + dirOut * outwardSpeed;
+
+            _slashBlood.Add(new SlashBloodStreak
+            {
+                WorldPos = spawnPos,
+                Velocity = vel,
+                Length = Main.rand.NextFloat(20f, 38f),
+                Thickness = Main.rand.NextFloat(2.4f, 4.4f),
+                Age = 0,
+                MaxAge = Main.rand.Next(11, 18)
+            });
+
+            if (i % 2 == 0)
+            {
+                Dust d = Dust.NewDustPerfect(
+                    spawnPos,
+                    DustID.Blood,
+                    vel * Main.rand.NextFloat(0.65f, 0.95f),
+                    0,
+                    default,
+                    Main.rand.NextFloat(1.25f, 1.85f)
+                );
+                d.noGravity = false;
+            }
+        }
+    }
+    private static void UpdateAndDrawArcBloodParticles()
+    {
+        if (Main.dedServ || _slashBlood.Count == 0)
+            return;
+
+        // Обновляем физику ровно один раз за игровой кадр
+        if (_lastBloodUpdateFrame != Main.GameUpdateCount && !Main.gamePaused)
+        {
+            _lastBloodUpdateFrame = Main.GameUpdateCount;
+            for (int i = _slashBlood.Count - 1; i >= 0; i--)
+            {
+                SlashBloodStreak b = _slashBlood[i];
+                b.Age++;
+                b.WorldPos += b.Velocity;
+                b.Velocity *= 0.93f;
+                b.Velocity.Y += 0.24f; // Лёгкая баллистическая дуга полёта крови
+
+                if (b.Age >= b.MaxAge)
+                    _slashBlood.RemoveAt(i);
+                else
+                    _slashBlood[i] = b;
+            }
+        }
+
+        Texture2D shard = EffectDrawing.SoftDiamondShard;
+        Vector2 origin = shard.Size() * 0.5f;
+        Color obsidianOutline = new(20, 2, 6);
+        Color arterialCrimson = new(195, 14, 34);
+        Color brightScarlet = new(255, 70, 90);
+
+        for (int i = 0; i < _slashBlood.Count; i++)
+        {
+            SlashBloodStreak b = _slashBlood[i];
+            float t = b.Age / (float)b.MaxAge;
+            float alpha = MathF.Sin(t * MathHelper.Pi);
+            if (alpha <= 0.02f)
+                continue;
+
+            Vector2 screenPos = b.WorldPos - Main.screenPosition;
+            float rot = b.Velocity.ToRotation();
+            float stretch = 1f - t * 0.35f;
+            Vector2 scale = new((b.Length * stretch) / shard.Width, (b.Thickness * (1f - t * 0.25f)) / shard.Height);
+
+            // Тёмно-обсидиановая подложка + густая артериальная кровь + алый блик
+            Main.EntitySpriteDraw(shard, screenPos, null, EffectDrawing.Surface(obsidianOutline, 0.82f * alpha), rot, origin, scale * new Vector2(1.06f, 1.38f), SpriteEffects.None, 0);
+            Main.EntitySpriteDraw(shard, screenPos, null, EffectDrawing.Surface(arterialCrimson, 0.96f * alpha), rot, origin, scale, SpriteEffects.None, 0);
+            Main.EntitySpriteDraw(shard, screenPos, null, EffectDrawing.Emission(brightScarlet, 0.58f * alpha), rot, origin, scale * new Vector2(0.85f, 0.52f), SpriteEffects.None, 0);
+        }
     }
 }

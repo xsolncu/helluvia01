@@ -37,8 +37,8 @@ public sealed record DuelistGraceProfile(
 
     // 3. Звезда на кончике лезвия перед окончанием удара в комбо
     bool EnableComboTipStar = true,
-    float ComboTipStarSizePx = 38f,        // Максимальный размер звезды на кончике
-    float ComboTipStarStartProgress = 0.52f, // С какого момента удара звезда начинает бежать к острию
+    float ComboTipStarSizePx = 38f,
+    float ComboTipStarStartProgress = 0.52f,
     Color ComboTipStarColor = default,
 
     // 4. Серебряная искра в точке пересечения X-комбо
@@ -62,24 +62,35 @@ public sealed record DuelistGraceProfile(
     float WindNeedleThicknessPx = 1.6f,
     float WindNeedleSpeed = 5.4f,
 
-    // 7. Параметры вихря на ПКМ (без тумана + непрозрачный белый шлейф на кончике)
-    float DanceRadiusScale = 1.38f,
-    float DanceForwardOffset = 34f,       // Вынос центра ударов вперёд перед персонажем
-    int DanceSlashInterval = 3,           // Интервал новых росчерков (3 тика — без каши и тумана)
-    float DanceBaseTrailOpacity = 0.14f,  // Лёгкая подложка базового трейла (0 = выкл)
+    // 7. Параметры вихря на ПКМ
+    float DanceRadiusScale = 1.48f,
+    float DanceForwardOffset = 34f,
+    int DanceSlashInterval = 3,
+    float DanceBaseTrailOpacity = 0.14f,
     int DanceHitCooldown = 4,
-    float TipStreakWidthPx = 3.4f,        // Толщина непрозрачного белого шлейфа на кончике меча
-    float TipStreakArcRatio = 0.42f,      // Длина белого шлейфа относительно дуги (0..1)
-    float TipStreakOpacity = 0.96f,       // Непрозрачность белого кончика
+    float TipStreakWidthPx = 3.4f,
+    float TipStreakArcRatio = 0.42f,
+    float TipStreakOpacity = 0.96f,
 
     // 8. Вакуумный финишер при отпускании ПКМ
     bool EnableVacuumFinisher = true,
     int MinDanceTicksForFinisher = 12,
     int VacuumPullTicks = 8,
     int FinisherSlashTicks = 16,
-    float FinisherDamageMultiplier = 2.6f,
+    float FinisherDamageMultiplier = 3.6f,
     float FinisherRadius = 290f,
-    float FinisherShake = 6.0f
+    float FinisherShake = 8.0f,
+
+    // 9. Боевая механика дуэлянта (ЛКМ стаки + ПКМ метки)
+    float CadenceDamageBonusPerHit = 0.05f,    // +5% урона по цели за каждый удар ЛКМ
+    float CadenceDamageReductionPerHit = 0.05f,// -5% урона от цели за каждый удар ЛКМ
+    int MaxCadenceStacks = 12,                 // Максимум стаков ЛКМ (10 = ±50%)
+    int CadenceDurationTicks = 300,            // 5 сек без ударов сбрасывают ритм
+    float MarkFinisherBonusPerTick = 0.2f,    // +20% урона финишера ПКМ за каждую метку
+    float MarkDamageReductionPerTick = 0.002f, // -0.5% урона от цели за каждую метку
+    int MaxVajraMarks = 333,                    // Максимум меток ПКМ (50 = +100% финишер / -25% входящего)
+    int MarkDurationTicks = 360,               // 6 сек жизни меток на цели
+    float MaxTotalDamageReduction = 0.70f      // Общий потолок снижения входящего урона (70%)
 );
 
 public sealed class VajraDuelistBlade : CustomMeleeWeapon
@@ -87,9 +98,8 @@ public sealed class VajraDuelistBlade : CustomMeleeWeapon
     public const string AssetPath = "helluvia01/Content/Assets/VajraDuelistBlade/VajraDuelistBlade";
 
     // =========================================================================
-    // ЦЕНТРАЛЬНАЯ НАСТРОЙКА ВСЕХ ЭФФЕКТОВ ГРАЦИИ И ШЕЙДЕРА
+    // ЦЕНТРАЛЬНАЯ НАСТРОЙКА ВСЕХ ЭФФЕКТОВ ГРАЦИИ, ШЕЙДЕРА И БОЕВОЙ МЕХАНИКИ
     // =========================================================================
-    
     public static readonly DuelistGraceProfile Grace = new(
         Shader: new SilkSteelShaderConfig(
             Enabled: true,
@@ -100,7 +110,7 @@ public sealed class VajraDuelistBlade : CustomMeleeWeapon
             InkTurbulence: 0.72f,
             SilkThreadDensity: 26f,
             EdgeSharpness: 6.4f,
-            Opacity: 0.62f // Умеренная плотность, чтобы не превращалось в туман
+            Opacity: 0.62f
         ),
 
         EnableIdleStance: true,
@@ -132,11 +142,11 @@ public sealed class VajraDuelistBlade : CustomMeleeWeapon
         WindNeedleThicknessPx: 1.6f,
         WindNeedleSpeed: 5.6f,
 
-        DanceRadiusScale: 1.38f,
+        DanceRadiusScale: 1.48f,
         DanceForwardOffset: 34f,
         DanceSlashInterval: 3,
         DanceBaseTrailOpacity: 0.14f,
-        DanceHitCooldown: 4,
+        DanceHitCooldown: 5,
         TipStreakWidthPx: 3.4f,
         TipStreakArcRatio: 0.42f,
         TipStreakOpacity: 0.96f,
@@ -147,7 +157,17 @@ public sealed class VajraDuelistBlade : CustomMeleeWeapon
         FinisherSlashTicks: 16,
         FinisherDamageMultiplier: 2.6f,
         FinisherRadius: 290f,
-        FinisherShake: 6.0f
+        FinisherShake: 6.0f,
+
+        CadenceDamageBonusPerHit: 0.05f,
+        CadenceDamageReductionPerHit: 0.05f,
+        MaxCadenceStacks: 12,
+        CadenceDurationTicks: 300,
+        MarkFinisherBonusPerTick: 0.4f,
+        MarkDamageReductionPerTick: 0.002f,
+        MaxVajraMarks: 333,
+        MarkDurationTicks: 360,
+        MaxTotalDamageReduction: 0.70f
     );
 
     private static readonly EffectDrawing.SwingTrailProfile SteelSwingTrail = new(
@@ -204,11 +224,11 @@ public sealed class VajraDuelistBlade : CustomMeleeWeapon
             DividerWidth: 430f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — Cross & Eclipse Waltz", new Color(195, 215, 245)),
-                TooltipEntry.Text("Performs a 4-strike sequence: two diagonal cuts forming an X,\nfollowed by two consecutive 360° horizontal spins with ghost-step afterimages."),
+                TooltipEntry.Ability("LMB — Duelist's Cadence", new Color(195, 215, 245)),
+                TooltipEntry.Text("Performs a 4-strike X-cross and 360° waltz. Each consecutive hit against a foe\ngrants +5% damage dealt and -5% damage taken from it up to 12 stacks (resets when hurt)."),
 
                 TooltipEntry.Ability("RMB (Hold) — Twin-Blade Tempest", new Color(220, 235, 255)),
-                TooltipEntry.Text("Manifests an identical blade in your off-hand and unleashes an endless,\nomni-planar flurry. Releasing after a dance triggers a Vacuum Cross Finisher."),
+                TooltipEntry.Text("Unleashes an omni-planar flurry that applies Vajra Marks on each hit (-0.2% damage\ntaken per mark). Releasing detonates all marks for +20% finisher damage per mark."),
 
                 TooltipEntry.Quote(
                     "«Four obsidian eyes watch the arc; a second shadow answers the dance.»"
@@ -306,15 +326,9 @@ public sealed class VajraDuelistBlade : CustomMeleeWeapon
 
     public override void HoldItem(Player player)
     {
+        base.HoldItem(player);
         if (Grace.EnableIdleStance)
-        {
             Item.noUseGraphic = true;
-            if (player.itemAnimation <= 0 && player.ownedProjectileCounts[ModContent.ProjectileType<WaterfowlBladeDance>()] == 0)
-            {
-                float armAngle = (Grace.IdleBladeAngle - MathHelper.PiOver2) * player.direction;
-                player.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.Full, armAngle);
-            }
-        }
     }
 
     public override bool CanUseItem(Player player)
@@ -355,7 +369,6 @@ public sealed class VajraDuelistBlade : CustomMeleeWeapon
             return false;
         }
 
-        // Отслеживаем текущий шаг 4-ударного комбо для визуальных эффектов грации
         if ((int)Main.GameUpdateCount - _lastAttackTime > (Profile.UseTicks ?? 17) + (Profile.ComboWindowTicks ?? 32))
             _lmbStrokeTracker = 0;
 

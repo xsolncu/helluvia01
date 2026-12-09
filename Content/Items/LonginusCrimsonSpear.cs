@@ -1,12 +1,16 @@
 #nullable enable
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using helluvia01.Content.Mechanics;
+using helluvia01.Content.Particles;
 using helluvia01.Content.Projectiles;
 using helluvia01.Content.UI;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Terraria;
 using Terraria.DataStructures;
+using Terraria.GameContent;
 using Terraria.ID;
 using Terraria.ModLoader;
 
@@ -23,12 +27,7 @@ public sealed class LonginusCrimsonSpear : CustomMeleeWeapon
 
     public override MeleeWeaponProfile Profile { get; } = new()
     {
-        IdleStance = new(
-            BladeAngle: -0.62f,
-            HandOffset: new Vector2(4f, 4f),
-            TwoHanded: true,
-            BreathAmplitude: 0.03f
-        ),
+        IdleStance = null,
         Tooltip = new(
     PrimaryColor: new Color(225, 22, 48),
     DarkColor: new Color(48, 3, 10),
@@ -164,6 +163,87 @@ public sealed class LonginusCrimsonSpear : CustomMeleeWeapon
 
         return false;
     }
+    private int _idleArcCooldown;
+
+    public override void HoldItem(Player player)
+    {
+        base.HoldItem(player);
+
+        if (Main.dedServ || player.ownedProjectileCounts[Item.shoot] > 0)
+            return;
+
+        if (player.GetModPlayer<LonginusPlayer>().IsThrowOnCooldown)
+            return;
+
+        // Вычисляем текущую 2.5D-позицию центра левитирующего копья на орбите вокруг игрока
+        float time = Main.GlobalTimeWrappedHourly;
+        float orbitAngle = time * 2.15f * player.direction;
+        LonginusIdleOrbitLayerBase.GetOrbitPose(player, out Vector2 spearCenter, out float spearRot, out _, out _);
+
+        // 1. Постоянное багровое искрение вдоль древка
+        if (Main.rand.NextBool(2))
+        {
+            Vector2 dir = spearRot.ToRotationVector2();
+            Vector2 sparkPos = spearCenter + dir * Main.rand.NextFloat(-75f, 85f) + Main.rand.NextVector2Circular(8f, 8f);
+            Vector2 sparkVel = new Vector2(Main.rand.NextFloat(-1.2f, 1.2f), Main.rand.NextFloat(-2.6f, -0.8f));
+
+            ParticleSystem.Spawn(
+                ParticlePresets.CrimsonNeedle,
+                sparkPos,
+                sparkVel,
+                scaleMult: Main.rand.NextFloat(0.65f, 1.0f),
+                lifetimeOverride: 15
+            );
+        }
+
+        Lighting.AddLight(spearCenter, new Vector3(0.85f, 0.08f, 0.16f));
+
+        // 2. Периодические молнии в ближайшие тайлы (раз в 28–55 тиков)
+        if (_idleArcCooldown > 0)
+        {
+            _idleArcCooldown--;
+            return;
+        }
+
+        if (TryFindNearbySurfaceTile(spearCenter, maxRadiusTiles: 9, out Vector2 tileTargetWorld))
+        {
+            _idleArcCooldown = Main.rand.Next(28, 56);
+            LonginusIdleOrbitLayerBase.RegisterIdleArc(spearCenter, tileTargetWorld);
+        }
+        else
+        {
+            _idleArcCooldown = 12;
+        }
+    }
+
+    private static bool TryFindNearbySurfaceTile(Vector2 originWorld, int maxRadiusTiles, out Vector2 hitWorldPos)
+    {
+        hitWorldPos = Vector2.Zero;
+        int cx = (int)(originWorld.X / 16f);
+        int cy = (int)(originWorld.Y / 16f);
+
+        for (int attempt = 0; attempt < 18; attempt++)
+        {
+            int tx = cx + Main.rand.Next(-maxRadiusTiles, maxRadiusTiles + 1);
+            int ty = cy + Main.rand.Next(-maxRadiusTiles, maxRadiusTiles + 1);
+            if (!WorldGen.InWorld(tx, ty, 5))
+                continue;
+
+            Tile t = Main.tile[tx, ty];
+            if (t.HasUnactuatedTile && (Main.tileSolid[t.TileType] || Main.tileSolidTop[t.TileType]))
+            {
+                // Берём только открытые грани тайла, чтобы молния не била внутрь глухой породы
+                Tile above = Main.tile[tx, ty - 1];
+                if (!above.HasUnactuatedTile || !Main.tileSolid[above.TileType])
+                {
+                    hitWorldPos = new Vector2(tx * 16f + 8f, ty * 16f + 2f);
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
 
     // public override bool PreDrawTooltip(ReadOnlyCollection<TooltipLine> lines, ref int x, ref int y) =>
@@ -172,4 +252,194 @@ public sealed class LonginusCrimsonSpear : CustomMeleeWeapon
 
 
    
+}
+public abstract class LonginusIdleOrbitLayerBase : PlayerDrawLayer
+{
+    private struct IdleTileArc
+    {
+        public Vector2 StartWorld;
+        public Vector2 EndWorld;
+        public float Seed;
+        public int Age;
+        public int MaxAge;
+    }
+
+    private static readonly List<IdleTileArc> _arcs = new(8);
+    private static uint _lastArcFrame;
+
+    protected abstract bool DrawBehindPlayer { get; }
+
+    public override void Unload() => _arcs.Clear();
+
+    internal static void RegisterIdleArc(Vector2 startWorld, Vector2 endWorld)
+    {
+        if (_arcs.Count >= 6)
+            _arcs.RemoveAt(0);
+
+        _arcs.Add(new IdleTileArc
+        {
+            StartWorld = startWorld,
+            EndWorld = endWorld,
+            Seed = Main.rand.NextFloat(1f, 99f),
+            Age = 0,
+            MaxAge = 9
+        });
+
+        ParticleSystem.SpawnBurst(
+            ParticlePresets.CrimsonNeedle,
+            endWorld,
+            count: 5,
+            minSpeed: 2.0f,
+            maxSpeed: 5.5f,
+            minScale: 0.65f,
+            maxScale: 0.95f
+        );
+    }
+
+    internal static void GetOrbitPose(Player p, out Vector2 worldPos, out float spearRot, out float sin, out float depthScale)
+    {
+        float time = Main.GlobalTimeWrappedHourly;
+        float orbitAngle = time * 2.15f * p.direction;
+        sin = MathF.Sin(orbitAngle);
+        float cos = MathF.Cos(orbitAngle);
+
+        worldPos = p.MountedCenter + new Vector2(cos * 44f, sin * 14f - 18f);
+        spearRot = -MathHelper.PiOver2;
+        depthScale = MathHelper.Lerp(0.32f, 0.40f, sin * 0.5f + 0.5f);
+    }
+
+    public override bool GetDefaultVisibility(PlayerDrawSet drawInfo)
+    {
+        Player p = drawInfo.drawPlayer;
+        if (drawInfo.shadow != 0f || !p.active || p.dead)
+            return false;
+
+        if (p.HeldItem?.type != ModContent.ItemType<LonginusCrimsonSpear>())
+            return false;
+
+        if (p.ownedProjectileCounts[ModContent.ProjectileType<LonginusSpearHoldout>()] > 0)
+            return false;
+
+        return !p.GetModPlayer<LonginusPlayer>().IsThrowOnCooldown;
+    }
+
+    protected override void Draw(ref PlayerDrawSet drawInfo)
+    {
+        Player p = drawInfo.drawPlayer;
+        GetOrbitPose(p, out Vector2 worldPos, out float spearRot, out float sin, out float depthScale);
+
+        bool isBehind = sin < 0f;
+        if (isBehind == DrawBehindPlayer)
+        {
+            Texture2D tex = TextureAssets.Item[p.HeldItem.type].Value;
+            Vector2 origin = tex.Size() * 0.5f;
+            Vector2 screenPos = worldPos - Main.screenPosition;
+            float drawRot = spearRot + MathHelper.PiOver4;
+            Color tint = isBehind ? new Color(175, 110, 120) : Color.White;
+
+            drawInfo.DrawDataCache.Add(new DrawData(
+                tex, screenPos, null,
+                EffectDrawing.Emission(new Color(210, 16, 38), 0.65f),
+                drawRot, origin, depthScale * 1.06f, SpriteEffects.None, 0
+            ));
+
+            drawInfo.DrawDataCache.Add(new DrawData(
+                tex, screenPos, null,
+                tint,
+                drawRot, origin, depthScale, SpriteEffects.None, 0
+            ));
+        }
+
+        // Молнии всегда рисуем поверх персонажа (в переднем слое), чтобы не дублировать их дважды за кадр
+        if (!DrawBehindPlayer && _arcs.Count > 0)
+        {
+            if (_lastArcFrame != Main.GameUpdateCount && !Main.gamePaused)
+            {
+                _lastArcFrame = Main.GameUpdateCount;
+                for (int i = _arcs.Count - 1; i >= 0; i--)
+                {
+                    IdleTileArc a = _arcs[i];
+                    a.Age++;
+                    if (a.Age >= a.MaxAge)
+                        _arcs.RemoveAt(i);
+                    else
+                        _arcs[i] = a;
+                }
+            }
+
+            DrawTileArcs(ref drawInfo);
+        }
+    }
+
+    private static void DrawTileArcs(ref PlayerDrawSet drawInfo)
+    {
+        Texture2D beam = EffectDrawing.SoftSharpDiamond;
+        Vector2 beamOrigin = beam.Size() * 0.5f;
+        Color darkInk = new(24, 2, 6);
+        Color crimson = new(220, 18, 42);
+        Color core = new(255, 195, 205);
+
+        for (int i = 0; i < _arcs.Count; i++)
+        {
+            IdleTileArc a = _arcs[i];
+            float fade = 1f - (a.Age / (float)a.MaxAge);
+            Vector2 span = a.EndWorld - a.StartWorld;
+            Vector2 perp = new Vector2(-span.Y, span.X).SafeNormalize(Vector2.UnitY);
+
+            const int nodes = 7;
+            Vector2 prev = a.StartWorld;
+            for (int n = 1; n <= nodes; n++)
+            {
+                float t = n / (float)nodes;
+                Vector2 next = Vector2.Lerp(a.StartWorld, a.EndWorld, t);
+                if (n < nodes)
+                {
+                    float hash = MathF.Sin((n * 31.7f + a.Seed + a.Age * 9.1f) * 127.1f) * 43758.5453f;
+                    float jag = ((hash - MathF.Floor(hash)) - 0.5f) * 24f * MathF.Sin(t * MathHelper.Pi);
+                    next += perp * jag;
+                }
+
+                Vector2 p1 = prev - Main.screenPosition;
+                Vector2 p2 = next - Main.screenPosition;
+                Vector2 diff = p2 - p1;
+                float len = diff.Length();
+                if (len > 1f)
+                {
+                    float rot = diff.ToRotation();
+                    Vector2 mid = (p1 + p2) * 0.5f;
+                    float thick = 6.5f * fade;
+
+                    drawInfo.DrawDataCache.Add(new DrawData(
+                        beam, mid, null, EffectDrawing.Surface(darkInk, 0.85f * fade),
+                        rot, beamOrigin, new Vector2((len * 1.25f) / beam.Width, (thick * 1.45f) / beam.Height),
+                        SpriteEffects.None, 0
+                    ));
+                    drawInfo.DrawDataCache.Add(new DrawData(
+                        beam, mid, null, EffectDrawing.Emission(crimson, 0.95f * fade),
+                        rot, beamOrigin, new Vector2((len * 1.2f) / beam.Width, thick / beam.Height),
+                        SpriteEffects.None, 0
+                    ));
+                    drawInfo.DrawDataCache.Add(new DrawData(
+                        beam, mid, null, EffectDrawing.Emission(core, 0.95f * fade),
+                        rot, beamOrigin, new Vector2((len * 1.1f) / beam.Width, (thick * 0.35f) / beam.Height),
+                        SpriteEffects.None, 0
+                    ));
+                }
+
+                prev = next;
+            }
+        }
+    }
+}
+
+public sealed class LonginusIdleOrbitBackLayer : LonginusIdleOrbitLayerBase
+{
+    protected override bool DrawBehindPlayer => true;
+    public override Position GetDefaultPosition() => new BeforeParent(PlayerDrawLayers.Skin);
+}
+
+public sealed class LonginusIdleOrbitFrontLayer : LonginusIdleOrbitLayerBase
+{
+    protected override bool DrawBehindPlayer => false;
+    public override Position GetDefaultPosition() => new AfterParent(PlayerDrawLayers.HeldItem);
 }

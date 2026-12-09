@@ -45,6 +45,37 @@ public sealed class MeleeIdleStancePlayer : ModPlayer
         _flourishTicks = durationTicks;
     }
 
+    internal void GetArmPose(
+        IdleStanceProfile stance,
+        out Player.CompositeArmStretchAmount frontStretch,
+        out float frontArmRot,
+        out Player.CompositeArmStretchAmount backStretch,
+        out float backArmRot)
+    {
+        bool flip = Player.direction < 0;
+        float breath = MathF.Sin(Main.GlobalTimeWrappedHourly * stance.BreathSpeed) * stance.BreathAmplitude;
+
+        // Мировой угол клинка (от рукояти к острию)
+        float worldBladeAngle = (flip ? (MathHelper.Pi - stance.BladeAngle) : stance.BladeAngle) + breath * Player.direction;
+
+        // Рука направляется по направлению к рукояти (вдоль оси оружия / чуть к центру тела),
+        // чтобы кулак естественным образом ложился на рукоять, как на разметке
+        float handleAxisAngle = worldBladeAngle + MathHelper.Pi;
+        Vector2 handleDir = handleAxisAngle.ToRotationVector2();
+
+        // Смешиваем ось рукояти и направление вперёд/вниз, чтобы рука не выламывалась за спину
+        Vector2 armDir = Vector2.Normalize(new Vector2(
+            handleDir.X * 0.72f + Player.direction * 0.28f,
+            handleDir.Y * 0.72f + 0.18f * Player.gravDir
+        ));
+
+        frontStretch = Player.CompositeArmStretchAmount.Full;
+        frontArmRot = armDir.ToRotation() - MathHelper.PiOver2 + stance.ArmAngleOffset * Player.direction;
+
+        backStretch = Player.CompositeArmStretchAmount.ThreeQuarters;
+        backArmRot = frontArmRot - 0.22f * Player.direction;
+    }
+
     public override void PostUpdate()
     {
         if (Player.HeldItem.type != _trackedItemType)
@@ -62,20 +93,13 @@ public sealed class MeleeIdleStancePlayer : ModPlayer
         var profile = MeleeWeaponProfile.For(Player.HeldItem.type)!;
         IdleStanceProfile stance = profile.IdleStance!;
 
-        // Отключаем ванильную отрисовку предмета за спиной/в руке, чтобы рисовать точную геометрию
         Player.HeldItem.noUseGraphic = true;
 
-        float breath = MathF.Sin(Main.GlobalTimeWrappedHourly * stance.BreathSpeed) * stance.BreathAmplitude;
-        float worldAngle = stance.BladeAngle + breath;
-        float frontArmRot = (worldAngle - MathHelper.PiOver2 + stance.ArmAngleOffset) * Player.direction;
-
-        Player.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.Full, frontArmRot);
+        GetArmPose(stance, out var frontStretch, out float frontArmRot, out var backStretch, out float backArmRot);
+        Player.SetCompositeArmFront(true, frontStretch, frontArmRot);
 
         if (stance.TwoHanded)
-        {
-            float backArmRot = (worldAngle - MathHelper.PiOver2 - 0.28f) * Player.direction;
-            Player.SetCompositeArmBack(true, Player.CompositeArmStretchAmount.ThreeQuarters, backArmRot);
-        }
+            Player.SetCompositeArmBack(true, backStretch, backArmRot);
     }
 
     public override void UpdateDead() => _flourishTicks = 0;
@@ -83,7 +107,7 @@ public sealed class MeleeIdleStancePlayer : ModPlayer
 
 public sealed class MeleeIdleStanceLayer : PlayerDrawLayer
 {
-    public override Position GetDefaultPosition() => new AfterParent(PlayerDrawLayers.HeldItem);
+    public override Position GetDefaultPosition() => new BeforeParent(PlayerDrawLayers.ArmOverItem);
 
     public override bool GetDefaultVisibility(PlayerDrawSet drawInfo)
     {
@@ -123,21 +147,26 @@ public sealed class MeleeIdleStanceLayer : PlayerDrawLayer
         }
 
         float baseAngle = flip ? (MathHelper.Pi - stance.BladeAngle) : stance.BladeAngle;
-        float finalRot = baseAngle + breath * player.direction + flourishAngle + (flip ? -tipAngle : tipAngle);
+        float worldBladeRot = baseAngle + breath * player.direction + flourishAngle;
+        float finalRot = worldBladeRot + (flip ? -tipAngle : tipAngle);
 
-        Vector2 handPos = drawInfo.Position
-            + new Vector2(
-                player.width * 0.5f + stance.HandOffset.X * player.direction,
-                player.height * 0.52f + stance.HandOffset.Y * player.gravDir)
-            - Main.screenPosition;
-        handPos = handPos.Floor();
+        // 1. Берём точную мировую координату ладони передней руки из Terraria!
+        sp.GetArmPose(stance, out var frontStretch, out float frontArmRot, out _, out _);
+        Vector2 realHandWorldPos = player.GetFrontHandPosition(frontStretch, frontArmRot);
+
+        // 2. Сдвигаем точку хвата на середину рукояти (чуть назад от гарды вдоль лезвия) + тонкий тюнинг HandOffset из профиля
+        Vector2 bladeDir = worldBladeRot.ToRotationVector2();
+        Vector2 gripOffsetAlongHandle = -bladeDir * 6f;
+        Vector2 profileFineOffset = new(stance.HandOffset.X * player.direction, stance.HandOffset.Y * player.gravDir);
+
+        Vector2 drawPos = (realHandWorldPos + gripOffsetAlongHandle + profileFineOffset - Main.screenPosition).Floor();
 
         SpriteEffects fx = flip ? SpriteEffects.FlipVertically : SpriteEffects.None;
         Color lightTint = Lighting.GetColor((player.Center / 16f).ToPoint());
 
         drawInfo.DrawDataCache.Add(new DrawData(
             bladeTex,
-            handPos,
+            drawPos,
             null,
             lightTint,
             finalRot,
@@ -155,7 +184,7 @@ public sealed class MeleeIdleStanceLayer : PlayerDrawLayer
 
             drawInfo.DrawDataCache.Add(new DrawData(
                 glowTex,
-                handPos,
+                drawPos,
                 null,
                 EffectDrawing.Emission(glowColor, glowPulse),
                 finalRot,

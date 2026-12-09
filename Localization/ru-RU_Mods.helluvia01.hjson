@@ -107,6 +107,11 @@ Items: {
 		// DisplayName: Vajra Duelist Blade
 		// Tooltip: ""
 	}
+
+	BlasphemousBlade: {
+		// DisplayName: Blasphemous Blade
+		// Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Сакура   {0} активно   +{1}/кадр   {2} пропущено   обновление {3} мс   отрисовка {4} мс
@@ -331,6 +336,7 @@ Projectiles: {
 	// LonginusPhantomSpear.DisplayName: Longinus Phantom Spear
 	// LonginusSpatialRift.DisplayName: Longinus Spatial Rift
 	// WaterfowlBladeDance.DisplayName: Waterfowl Blade Dance
+	// BlasphemousCyclone.DisplayName: Blasphemous Cyclone
 }
 
 MonsterAffixes: {
