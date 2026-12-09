@@ -14,25 +14,60 @@ namespace helluvia01.Content.Items.Weapons.Melee;
 
 public sealed class LonginusCrimsonSpear : CustomMeleeWeapon
 {
+    
     public const string AssetPath = "helluvia01/Content/Assets/LonginusCrimsonSpear/LonginusCrimsonSpear";
+    private int _comboStep; // 0 = разрез вниз-вправо, 1 = разрез вверх-вправо, 2 = пронзающий выпад со взрывом
 
+    
     public override string Texture => AssetPath;
 
     public override MeleeWeaponProfile Profile { get; } = new()
     {
-        Tooltip = new(
-            PrimaryColor: new Color(225, 22, 48),
-            DarkColor: new Color(48, 3, 10),
-            HighlightColor: new Color(255, 175, 190),
-            AuraColor: new Color(190, 12, 32),
-            OutlineColor: new Color(18, 1, 4),
-            WaveSpeed: 6.6f,
-            BobAmplitude: 1.35f,
-            EmberCount: 18,
-            ShowDivider: true,
-            DividerWidth: 340f,
-            AbilityMarker: "◈"
+        IdleStance = new(
+            BladeAngle: -0.62f,
+            HandOffset: new Vector2(4f, 4f),
+            TwoHanded: true,
+            BreathAmplitude: 0.03f
         ),
+        Tooltip = new(
+    PrimaryColor: new Color(225, 22, 48),
+    DarkColor: new Color(48, 3, 10),
+    HighlightColor: new Color(255, 175, 190),
+    AuraColor: new Color(190, 12, 32),
+    OutlineColor: new Color(18, 1, 4),
+    WaveSpeed: 6.6f,
+    BobAmplitude: 1.35f,
+    EmberCount: 18,
+    ShowDivider: true,
+    DividerWidth: 420f,
+    ShowTitleLightning: true,
+    Entries: new TooltipEntry[]
+    {
+        TooltipEntry.Ability("LMB — Crimson Cleave", new Color(230, 25, 56)),
+        TooltipEntry.Text("Performs a 3-hit combo: two cross slashes that summon black lightning\nfrom the sky, followed by a piercing thrust that detonates at the tip."),
+
+        TooltipEntry.Ability(p =>
+        {
+            var lp = p.GetModPlayer<LonginusPlayer>();
+            string cd = lp.IsThrowOnCooldown
+                ? $"[c/FF4B5C:(Cooldown: {lp.ThrowCooldownTicks / 60f:0.0}s)]"
+                : "[c/FF9AA8:(Ready to throw)]";
+            return $"RMB — Spear of Longinus {cd}";
+        }, new Color(230, 25, 56)),
+
+        TooltipEntry.Bullet("[c/FF8C9E:Stage I:] swift throw that tears a local spatial rift."),
+        TooltipEntry.Bullet("[c/FF5268:Stage II:] amplified cataclysm, movement speed [c/FF334B:-45%]."),
+        TooltipEntry.Bullet("[c/FF1E3C:Stage III (Eclipse):] summons 6 phantom spears and triggers Universe Collapse.\nDamage reduction [c/78FF96:+50%], movement speed [c/FF334B:-75%]."),
+
+        TooltipEntry.Ability("Instability & Overcharge", new Color(255, 42, 68)),
+        TooltipEntry.Text("Taking any damage while charging destabilizes the spear, detonating it in your hands.\nHolding Stage III electrocutes the wielder and ruptures them after [c/FF2A44:2.5s]."),
+
+        TooltipEntry.Quote(
+            "«The tip that pierced the very fabric of creation knows no boundary",
+            "between executioner and victim.»"
+        )
+    }
+),
         HeavySwing = new(
         AfterimageCount: 12,
         AfterimageStep: 0.028f,
@@ -40,7 +75,7 @@ public sealed class LonginusCrimsonSpear : CustomMeleeWeapon
         AfterimageOpacity: 0.55f,
         WindupGlow: true,
         WindupColor: new Color(220, 18, 42),
-        HitstopTicks: 12,
+        HitstopTicks: 3,
         HitstopShake: 5.8f
         ),
 
@@ -97,87 +132,44 @@ public sealed class LonginusCrimsonSpear : CustomMeleeWeapon
 
     public override bool CanUseItem(Player player)
     {
-        if (!base.CanUseItem(player))
+        if (player.ownedProjectileCounts[Item.shoot] > 0)
             return false;
 
-        return player.ownedProjectileCounts[ModContent.ProjectileType<LonginusSpearHoldout>()] == 0;
+        if (player.altFunctionUse == 2 && player.GetModPlayer<LonginusPlayer>().IsThrowOnCooldown)
+            return false;
+
+        return true;
     }
 
-    public override bool Shoot(Player player, EntitySource_ItemUse_WithAmmo source, Vector2 position,
-        Vector2 velocity, int type, int damage, float knockback)
+    public override bool Shoot(Player player, EntitySource_ItemUse_WithAmmo source, Vector2 position, Vector2 velocity, int type, int damage, float knockback)
     {
-        if (player.whoAmI != Main.myPlayer)
-            return false;
-
         bool isRightClick = player.altFunctionUse == 2;
-        Vector2 aimDir = (Main.MouseWorld - player.MountedCenter).SafeNormalize(Vector2.UnitX * player.direction);
-        var combo = player.GetModPlayer<MeleeComboPlayer>();
+        int currentCombo = _comboStep;
 
-        if (isRightClick)
-        {
-            combo.Begin(alternate: true, duration: 12, Profile);
+        if (!isRightClick)
+            _comboStep = (_comboStep + 1) % 3;
 
-            Projectile.NewProjectile(
-                source,
-                player.MountedCenter,
-                aimDir,
-                ModContent.ProjectileType<LonginusSpearHoldout>(),
-                damage,
-                knockback,
-                player.whoAmI,
-                ai0: 1f,
-                ai1: Type
-            );
-        }
-        else
-        {
-            int comboStep = combo.Begin(alternate: false, duration: 21, Profile);
-
-            Projectile.NewProjectile(
-                source,
-                player.MountedCenter,
-                aimDir,
-                ModContent.ProjectileType<LonginusSpearHoldout>(),
-                damage,
-                knockback,
-                player.whoAmI,
-                ai0: 0f,
-                ai1: Type,
-                ai2: comboStep
-            );
-        }
+        Projectile.NewProjectile(
+            source,
+            player.MountedCenter,
+            velocity.SafeNormalize(Vector2.UnitX),
+            type,
+            damage,
+            knockback,
+            player.whoAmI,
+            ai0: isRightClick ? 1f : 0f,
+            ai1: Item.type,
+            ai2: isRightClick ? 0f : currentCombo
+        );
 
         return false;
     }
 
-    public override void ModifyTooltips(List<TooltipLine> tooltips)
-    {
-        tooltips.Add(new TooltipLine(Mod, "Tooltip0",
-            "[c/E88A98:Реликвия эпохи богоубийц, выкованная из застывшей крови умирающей звезды.]"));
 
-        tooltips.Add(new TooltipLine(Mod, "LonginusLMB",
-            "◈ [c/FF4D66:ЛКМ — Рассекающий Танец]\n" +
-            "   [c/DFC7CC:Серия колющих и режущих выпадов; в точке удара небеса разверзаются багровой молнией.]"));
+    // public override bool PreDrawTooltip(ReadOnlyCollection<TooltipLine> lines, ref int x, ref int y) =>
+    //     Profile.Tooltip is not TooltipProfile tooltipCfg ||
+    //     CustomTooltipRenderer.PreDrawTooltip(this, lines, tooltipCfg, ref x, ref y);
 
-        tooltips.Add(new TooltipLine(Mod, "LonginusRMBHold",
-            "◈ [c/FF2E4C:ПКМ (Удержание) — Багровое Затмение (3 стадии)]\n" +
-            "   [c/DFC7CC:Искривляет пространство, призывает] [c/FF99A8:6 фантомных копий] [c/DFC7CC:и погружает мир в багровую тьму.]"));
 
-        tooltips.Add(new TooltipLine(Mod, "LonginusRMBRelease",
-            "◈ [c/FF758A:Отпускание ПКМ — Коллапс Вселенной]\n" +
-            "   [c/DFC7CC:Сжимает реальность в] [c/FF4D66:чёрную сингулярность][c/DFC7CC:, разрывая пространство трещинами и чёрными молниями.]"));
-
-        tooltips.Add(new TooltipLine(Mod, "LonginusQuote",
-            "[c/A87985:«Даже у бесконечности есть точка разрыва. Это копьё — её координаты».]"));
-
-        base.ModifyTooltips(tooltips);
-    }
-
-    public override bool PreDrawTooltip(ReadOnlyCollection<TooltipLine> lines, ref int x, ref int y)
-    {
-        if (Profile.Tooltip is TooltipProfile cfg)
-            return CustomTooltipRenderer.PreDrawTooltip(this, lines, cfg, ref x, ref y);
-
-        return base.PreDrawTooltip(lines, ref x, ref y);
-    }
+   
 }

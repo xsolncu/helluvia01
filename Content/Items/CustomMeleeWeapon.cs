@@ -13,10 +13,10 @@ namespace helluvia01.Content.Items;
 public abstract class CustomMeleeWeapon : ModItem, ICustomTooltipItem
 {
     public abstract MeleeWeaponProfile Profile { get; }
-    TooltipProfile? ICustomTooltipItem.Tooltip => Profile?.Tooltip;
     protected virtual int SwingType => ModContent.ProjectileType<BladeSwing>();
     public override string Texture => Profile.Texture ?? base.Texture;
-    
+
+    TooltipProfile? ICustomTooltipItem.Tooltip => Profile?.Tooltip;
 
 
     public override void SetStaticDefaults() =>

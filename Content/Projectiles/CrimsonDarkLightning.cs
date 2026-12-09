@@ -71,48 +71,45 @@ public sealed class CrimsonDarkLightning : ModProjectile
             Projectile.timeLeft = MaxLife;
             _seed = Main.rand.NextFloat(0f, 100f);
 
-            if (!Main.dedServ)
+            // Вдоль сегментов молнии при её появлении:
+            if (!Main.dedServ && Projectile.localAI[1] == 0f)
             {
-                SoundEngine.PlaySound(
-                    SoundID.Item122 with { Pitch = IsBlackBolt ? -0.25f : Main.rand.NextFloat(0.15f, 0.45f), Volume = 0.65f },
-                    EndPos
-                );
+                Vector2 startPos = Projectile.Center;
+                Vector2 impactPos = new(Projectile.ai[0], Projectile.ai[1]);
+                float thicknessScale = Projectile.ai[2] > 0f ? Projectile.ai[2] : 1f;
 
-                if (!IsBlackBolt && WorldGen.SolidTile((int)(EndPos.X / 16f), (int)((EndPos.Y + 8f) / 16f)))
-                    LonginusCinematicSystem.AddScorchCrack(EndPos + new Vector2(0f, 2f), ThicknessMult * 0.9f);
-
-                int sparkCount = (int)((IsBlackBolt ? 10 : 22) * ThicknessMult);
-                for (int i = 0; i < sparkCount; i++)
+                // Искры вдоль канала разряда
+                int trailSparks = Math.Clamp((int)(Vector2.Distance(startPos, impactPos) / 55f), 4, 24);
+                for (int i = 0; i < trailSparks; i++)
                 {
-                    float angle = Main.rand.NextFloat(-MathHelper.Pi + 0.2f, -0.2f);
-                    float speed = Main.rand.NextFloat(3.5f, 13.0f) * ThicknessMult;
-                    Vector2 vel = angle.ToRotationVector2() * speed;
+                    float t = Main.rand.NextFloat();
+                    Vector2 pt = Vector2.Lerp(startPos, impactPos, t) + Main.rand.NextVector2Circular(18f * thicknessScale, 18f * thicknessScale);
+                    Vector2 scatter = Main.rand.NextVector2Circular(4.5f, 4.5f);
 
-                    Dust spark = Dust.NewDustPerfect(
-                        EndPos + new Vector2(Main.rand.NextFloat(-10f, 10f), -4f),
-                        i % 3 == 0 ? DustID.LifeDrain : DustID.CrimsonTorch,
-                        vel,
-                        Alpha: 15,
-                        Scale: Main.rand.NextFloat(1.1f, 1.85f) * ThicknessMult
+                    ParticleSystem.Spawn(
+                        ParticlePresets.CrimsonNeedle,
+                        pt,
+                        scatter,
+                        scaleMult: 0.75f * thicknessScale,
+                        lifetimeOverride: 16
                     );
-                    spark.noGravity = i % 2 == 0;
                 }
 
-                if (!IsBlackBolt)
-                {
-                    for (int i = 0; i < 6; i++)
-                    {
-                        Dust smoke = Dust.NewDustPerfect(
-                            EndPos,
-                            DustID.Smoke,
-                            new Vector2(Main.rand.NextFloat(-2.5f, 2.5f), Main.rand.NextFloat(-3.5f, -0.8f)),
-                            Alpha: 110,
-                            newColor: new Color(45, 5, 12),
-                            Scale: 1.4f * ThicknessMult
-                        );
-                        smoke.noGravity = true;
-                    }
-                }
+                // Вспышка в точке попадания молнии
+                ParticleSystem.SpawnBurst(
+                    ParticlePresets.CrimsonNeedle,
+                    impactPos,
+                    count: Math.Max(4, (int)(10 * thicknessScale)),
+                    minSpeed: 3.5f,
+                    maxSpeed: 8.5f
+                );
+                ParticleSystem.SpawnBurst(
+                    ParticlePresets.CrimsonStar,
+                    impactPos,
+                    count: Math.Max(2, (int)(4 * thicknessScale)),
+                    minSpeed: 1.5f,
+                    maxSpeed: 4.5f
+                );
             }
         }
 

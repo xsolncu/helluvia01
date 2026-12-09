@@ -39,13 +39,12 @@ public sealed class LonginusSpearHoldout : ModProjectile
     private const float ThrowSpeedStage2 = 36f;
     private const float ThrowSpeedStage3 = 44f;
     private const float ThrowCursorOffsetPx = 26f;
-    
 
     private bool IsChargeThrowMode => Projectile.ai[0] > 0.5f;
-    private int ComboStep => (int)Projectile.ai[2];
+    private int ComboStep => (int)Projectile.ai[2]; // 0 = 1-й разрез, 1 = 2-й встречный разрез, 2 = 3-й выпад со взрывом
     private bool IsSecondCrossHit => !IsChargeThrowMode && ComboStep == 1;
-    private bool IsSlashStroke => !IsChargeThrowMode;
-    
+    private bool IsThirdThrustHit => !IsChargeThrowMode && ComboStep == 2;
+    private bool IsSlashStroke => !IsChargeThrowMode && !IsThirdThrustHit;
 
     private float _aimAngle;
     private float _spearAngle;
@@ -72,6 +71,7 @@ public sealed class LonginusSpearHoldout : ModProjectile
     private readonly List<Vector2[]> _blackSpiralArcs = new(2);
     private readonly List<Vector2[]> _tetherArcs = new(6);
     private readonly List<Vector2[]> _unstableBackArcs = new(8);
+
     public override void SetDefaults()
     {
         Projectile.width = 44;
@@ -103,7 +103,7 @@ public sealed class LonginusSpearHoldout : ModProjectile
             targetHitbox.Size(),
             start,
             end,
-            IsSlashStroke ? 52f : 34f,
+            IsSlashStroke ? 52f : 36f,
             ref contact
         );
     }
@@ -113,11 +113,12 @@ public sealed class LonginusSpearHoldout : ModProjectile
         Player player = Main.player[Projectile.owner];
         if (!player.active || player.dead || player.noItems || player.CCed)
         {
-            
+            player.GetModPlayer<LonginusPlayer>().ClearChargeState();
             CleanupUnlaunchedOrbitalSpears(player);
             Projectile.Kill();
             return;
         }
+
         if (_hitstopTimer > 0)
         {
             _hitstopTimer--;
@@ -142,7 +143,7 @@ public sealed class LonginusSpearHoldout : ModProjectile
                 if (!Main.dedServ)
                 {
                     SoundEngine.PlaySound(
-                        (IsSlashStroke ? SoundID.Item71 : SoundID.Item1) with { Pitch = -0.15f },
+                        (IsSlashStroke ? SoundID.Item71 : SoundID.Item1) with { Pitch = IsThirdThrustHit ? 0.15f : -0.15f },
                         player.MountedCenter
                     );
                 }
@@ -160,6 +161,7 @@ public sealed class LonginusSpearHoldout : ModProjectile
         else
             UpdateLmbComboMode(player);
     }
+
     public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone)
     {
         if (IsChargeThrowMode || _hitstopTimer > 0)
@@ -245,19 +247,30 @@ public sealed class LonginusSpearHoldout : ModProjectile
             SpawnDelayedCursorLightning(player);
         }
 
-        // Вылет копья на дистанцию с плавным возвратом
         float thrustCurve = MathF.Sin(MathF.Pow(progress, 0.65f) * MathHelper.Pi);
-        float ease = MathHelper.SmoothStep(0f, 1f, progress);
 
-        // 1-й удар режет сверху вниз, 2-й — снизу вверх навстречу, образуя крест
-        float halfArc = SlashArcRadians * (IsSecondCrossHit ? 0.58f : 0.52f);
-        float startSweep = IsSecondCrossHit ? halfArc : -halfArc;
-        float endSweep = IsSecondCrossHit ? -halfArc : halfArc;
-        float diagonalTilt = (IsSecondCrossHit ? -0.14f : 0.14f) * player.direction;
+        if (IsThirdThrustHit)
+        {
+            // 3-й удар комбо: прямой сверхзвуковой пронзающий выпад вперёд
+            _spearAngle = _aimAngle;
+            _thrustOffset = 40f + thrustCurve * (ThrustReachPx * 0.92f);
 
-        float sweep = MathHelper.Lerp(startSweep, endSweep, ease) * player.direction;
-        _spearAngle = _aimAngle + diagonalTilt + sweep;
-        _thrustOffset = 32f + thrustCurve * (ThrustReachPx * (IsSecondCrossHit ? 0.74f : 0.68f));
+            if (_age == 1 && Projectile.owner == Main.myPlayer)
+                player.velocity += _aimAngle.ToRotationVector2() * 6.5f;
+        }
+        else
+        {
+            // 1-й удар режет сверху вниз, 2-й — снизу вверх навстречу, образуя крест
+            float ease = MathHelper.SmoothStep(0f, 1f, progress);
+            float halfArc = SlashArcRadians * (IsSecondCrossHit ? 0.58f : 0.52f);
+            float startSweep = IsSecondCrossHit ? halfArc : -halfArc;
+            float endSweep = IsSecondCrossHit ? -halfArc : halfArc;
+            float diagonalTilt = (IsSecondCrossHit ? -0.14f : 0.14f) * player.direction;
+
+            float sweep = MathHelper.Lerp(startSweep, endSweep, ease) * player.direction;
+            _spearAngle = _aimAngle + diagonalTilt + sweep;
+            _thrustOffset = 32f + thrustCurve * (ThrustReachPx * (IsSecondCrossHit ? 0.74f : 0.68f));
+        }
 
         player.heldProj = Projectile.whoAmI;
         player.itemTime = 2;
@@ -284,24 +297,41 @@ public sealed class LonginusSpearHoldout : ModProjectile
         if (_trailCount < _trailPositions.Length)
             _trailCount++;
 
-        // Звуковой и искровой всплеск в пиковой точке разреза
+        // Звуковой и искровой всплеск в пиковой точке удара
         if (!_peakFlareTriggered && progress >= 0.42f)
         {
             _peakFlareTriggered = true;
+
+            Vector2 spearDir = _spearAngle.ToRotationVector2();
+            Vector2 tipPos = Projectile.Center + spearDir * 115f;
+
             if (!Main.dedServ)
             {
                 SoundEngine.PlaySound(
-                    SoundID.Item122 with { Pitch = IsSecondCrossHit ? 0.48f : 0.30f, Volume = 0.5f },
+                    SoundID.Item122 with { Pitch = IsThirdThrustHit ? 0.55f : (IsSecondCrossHit ? 0.48f : 0.30f), Volume = 0.55f },
                     Projectile.Center
                 );
-                Vector2 tipPos = Projectile.Center + _spearAngle.ToRotationVector2() * 110f;
-                int sparkCount = IsSecondCrossHit ? 20 : 14;
-                for (int i = 0; i < sparkCount; i++)
-                {
-                    Vector2 burstVel = Main.rand.NextVector2CircularEdge(6.5f, 6.5f) + _spearAngle.ToRotationVector2() * 4f;
-                    Dust d = Dust.NewDustPerfect(tipPos, i % 2 == 0 ? DustID.LifeDrain : DustID.CrimsonTorch, burstVel, Alpha: 15, Scale: 1.55f);
-                    d.noGravity = true;
-                }
+
+                int needleCount = IsThirdThrustHit ? 22 : (IsSecondCrossHit ? 16 : 12);
+                int starCount = IsThirdThrustHit ? 8 : (IsSecondCrossHit ? 6 : 4);
+
+                ParticleSystem.SpawnBurst(ParticlePresets.CrimsonNeedle, tipPos, count: needleCount, minSpeed: 4.5f, maxSpeed: 10.5f);
+                ParticleSystem.SpawnBurst(ParticlePresets.CrimsonStar, tipPos, count: starCount, minSpeed: 2.0f, maxSpeed: 6.0f);
+            }
+
+            // На 3-м ударе спавним на кончике копья взрыв 1-й фазы ПКМ
+            if (IsThirdThrustHit && Projectile.owner == Main.myPlayer)
+            {
+                Projectile.NewProjectile(
+                    Projectile.GetSource_FromThis(),
+                    tipPos,
+                    Vector2.Zero,
+                    ModContent.ProjectileType<LonginusCataclysmExplosion>(),
+                    Projectile.damage,
+                    Projectile.knockBack,
+                    Projectile.owner,
+                    ai0: 1f
+                );
             }
         }
 
@@ -313,14 +343,8 @@ public sealed class LonginusSpearHoldout : ModProjectile
             for (int i = 0; i < 2; i++)
             {
                 Vector2 sparkPos = Projectile.Center + dir * Main.rand.NextFloat(-60f, 115f) + Main.rand.NextVector2Circular(10f, 10f);
-                Dust d = Dust.NewDustPerfect(
-                    sparkPos,
-                    Main.rand.NextBool() ? DustID.LifeDrain : DustID.CrimsonTorch,
-                    -dir * Main.rand.NextFloat(2f, 6f) + Main.rand.NextVector2Circular(1.5f, 1.5f),
-                    Alpha: 20,
-                    Scale: Main.rand.NextFloat(1.1f, 1.65f)
-                );
-                d.noGravity = true;
+                Vector2 sparkVel = -dir * Main.rand.NextFloat(2.5f, 6.5f) + Main.rand.NextVector2Circular(1.5f, 1.5f);
+                ParticleSystem.Spawn(ParticlePresets.CrimsonNeedle, sparkPos, sparkVel, scaleMult: Main.rand.NextFloat(0.75f, 1.15f), lifetimeOverride: 16);
             }
 
             Lighting.AddLight(Projectile.Center, new Vector3(1.35f, 0.16f, 0.25f));
@@ -418,7 +442,6 @@ public sealed class LonginusSpearHoldout : ModProjectile
 
         for (int b = 0; b < backTendrils; b++)
         {
-            // Веер углов назад: над головой, за спину и вниз за ноги персонажа
             float spread = MathHelper.Lerp(-1.15f, 1.15f, b / (float)(backTendrils - 1))
                 + Main.rand.NextFloat(-0.18f, 0.18f);
             Vector2 tendrilDir = backDir.RotatedBy(spread);
@@ -429,7 +452,6 @@ public sealed class LonginusSpearHoldout : ModProjectile
             Vector2[] pts = new Vector2[nodes];
             pts[0] = handWorldPos + Main.rand.NextVector2Circular(4f, 4f);
 
-            // Плавный изгиб назад и вверх/вниз + электрический излом
             float curlSign = spread >= 0f ? 1f : -1f;
             for (int n = 1; n < nodes; n++)
             {
@@ -441,18 +463,11 @@ public sealed class LonginusSpearHoldout : ModProjectile
 
             _unstableBackArcs.Add(pts);
 
-            // Искры на кончиках срывающихся молний за спиной
             if (Main.rand.NextBool(2))
             {
                 Vector2 tip = pts[nodes - 1];
-                Dust spark = Dust.NewDustPerfect(
-                    tip,
-                    Main.rand.NextBool() ? DustID.CrimsonTorch : DustID.LifeDrain,
-                    tendrilDir * Main.rand.NextFloat(2.5f, 6.5f) + Main.rand.NextVector2Circular(2f, 2f),
-                    Alpha: 15,
-                    Scale: Main.rand.NextFloat(1.0f, 1.55f)
-                );
-                spark.noGravity = true;
+                Vector2 sparkVel = tendrilDir * Main.rand.NextFloat(3.0f, 7.5f) + Main.rand.NextVector2Circular(2f, 2f);
+                ParticleSystem.Spawn(ParticlePresets.CrimsonNeedle, tip, sparkVel, scaleMult: Main.rand.NextFloat(0.7f, 1.05f), lifetimeOverride: 15);
             }
         }
     }
@@ -502,6 +517,13 @@ public sealed class LonginusSpearHoldout : ModProjectile
             _chargeTicks++;
             _currentStage = _chargeTicks >= Stage3ThresholdTicks ? 3
                 : (_chargeTicks >= Stage2ThresholdTicks ? 2 : 1);
+
+            // Передаём текущую фазу в LonginusPlayer (замедление, резист, урон от 3-й фазы и срыв при получении урона)
+            player.GetModPlayer<LonginusPlayer>().UpdateChargingState(_currentStage, Projectile.damage);
+
+            // Если перегрузка 3-й фазы убила/разорвала игрока в UpdateChargingState — выходим
+            if (!Projectile.active)
+                return;
 
             player.direction = MathF.Cos(_aimAngle) >= 0f ? 1 : -1;
 
@@ -561,6 +583,7 @@ public sealed class LonginusSpearHoldout : ModProjectile
                 else if (_currentStage == 3)
                 {
                     SoundEngine.PlaySound(Stage3AwakenSound, Projectile.Center);
+                    LonginusCinematicSystem.TriggerFisheye(Projectile.Center, strength: 1.05f);
                     if (player.whoAmI == Main.myPlayer)
                     {
                         Main.instance.CameraModifiers.Add(new PunchCameraModifier(
@@ -600,7 +623,6 @@ public sealed class LonginusSpearHoldout : ModProjectile
             }
         }
 
-
         if (Main.dedServ)
             return;
 
@@ -614,14 +636,10 @@ public sealed class LonginusSpearHoldout : ModProjectile
             Vector2 vel = spearDir * Main.rand.NextFloat(-2.5f, 3.5f)
                 + new Vector2(Main.rand.NextFloat(-1.8f, 1.8f), Main.rand.NextFloat(-4.2f, -1.4f));
 
-            Dust flame = Dust.NewDustPerfect(
-                pos,
-                i % 3 == 0 ? DustID.LifeDrain : DustID.CrimsonTorch,
-                vel,
-                Alpha: 15,
-                Scale: _currentStage == 3 ? Main.rand.NextFloat(1.65f, 2.35f) : 1.25f
-            );
-            flame.noGravity = true;
+            if (_currentStage == 3 && i % 2 == 0)
+                ParticleSystem.Spawn(ParticlePresets.AbyssAsh, pos, vel, scaleMult: Main.rand.NextFloat(1.0f, 1.45f));
+            else
+                ParticleSystem.Spawn(ParticlePresets.CrimsonNeedle, pos, vel, scaleMult: _currentStage == 3 ? 1.15f : 0.85f);
         }
 
         if (_currentStage >= 2 && _chargeTicks % 2 == 0)
@@ -634,15 +652,13 @@ public sealed class LonginusSpearHoldout : ModProjectile
 
             for (int i = 0; i < 4; i++)
             {
-                Vector2 leakVel = Main.rand.NextVector2CircularEdge(7.5f, 7.5f);
-                Dust leak = Dust.NewDustPerfect(
-                    Projectile.Center + spearDir * Main.rand.NextFloat(-90f, 110f) + Main.rand.NextVector2Circular(18f, 18f),
-                    Main.rand.NextBool() ? DustID.LifeDrain : DustID.RedTorch,
-                    leakVel,
-                    Alpha: 10,
-                    Scale: Main.rand.NextFloat(1.4f, 2.0f)
-                );
-                leak.noGravity = true;
+                Vector2 leakVel = Main.rand.NextVector2CircularEdge(8.5f, 8.5f);
+                Vector2 leakPos = Projectile.Center + spearDir * Main.rand.NextFloat(-90f, 110f) + Main.rand.NextVector2Circular(18f, 18f);
+
+                if (i == 0)
+                    ParticleSystem.Spawn(ParticlePresets.CrimsonStar, leakPos, leakVel * 0.55f, scaleMult: Main.rand.NextFloat(0.9f, 1.3f));
+                else
+                    ParticleSystem.Spawn(ParticlePresets.CrimsonNeedle, leakPos, leakVel, scaleMult: Main.rand.NextFloat(0.9f, 1.3f));
             }
 
             if (_chargeTicks % 6 == 0 && player.whoAmI == Main.myPlayer)
@@ -746,6 +762,9 @@ public sealed class LonginusSpearHoldout : ModProjectile
 
     private void ReleaseThrownSpear(Player player)
     {
+        // Запускаем 7-секундный КД на бросок и очищаем состояние зарядки
+        player.GetModPlayer<LonginusPlayer>().StartThrowCooldown();
+
         if (player.whoAmI != Main.myPlayer)
             return;
 
@@ -800,7 +819,6 @@ public sealed class LonginusSpearHoldout : ModProjectile
                 p.Kill();
         }
     }
-    
 
     public override bool PreDraw(ref Color lightColor)
     {
@@ -812,7 +830,6 @@ public sealed class LonginusSpearHoldout : ModProjectile
 
         Vector2 rawOrigin = profile?.Grip ?? (tex.Size() * 0.5f);
         float tipAngle = profile?.TipAngle ?? -MathHelper.PiOver4;
-        // Определяем направление взгляда по углу копья
         bool faceLeft = MathF.Cos(_spearAngle) < 0f;
         SpriteEffects effects = faceLeft ? SpriteEffects.FlipVertically : SpriteEffects.None;
 
@@ -840,7 +857,6 @@ public sealed class LonginusSpearHoldout : ModProjectile
 
         if (IsChargeThrowMode && _currentStage >= 2)
         {
-            
             Texture2D ring = EffectDrawing.SoftShockwaveRing;
             Texture2D bloom = EffectDrawing.SoftBloomCircle;
 
@@ -849,13 +865,11 @@ public sealed class LonginusSpearHoldout : ModProjectile
             Texture2D demonicSeal = EffectDrawing.DemonicRuneRing;
             Vector2 sealOrigin = demonicSeal.Size() * 0.5f;
 
-            // Вспышка при переходе на новую стадию: резкое сжатие печати к копью
             float transitionBurst = _stageFlashTicks > 0 ? (_stageFlashTicks / 22f) : 0f;
             float baseSealDiam = _currentStage == 3 ? 255f : 168f;
             float sealDiam = baseSealDiam + transitionBurst * 115f;
             float sealRot = time * (_currentStage == 3 ? 1.55f : 0.85f);
 
-            // Тёмная багрово-чёрная подложка печати, чтобы зубцы и руны читались на любом фоне
             Main.EntitySpriteDraw(
                 demonicSeal, drawPos, null,
                 EffectDrawing.Surface(abyssDark, 0.85f),
@@ -863,7 +877,6 @@ public sealed class LonginusSpearHoldout : ModProjectile
                 SpriteEffects.None, 0f
             );
 
-            // Основное кроваво-алое руническое кольцо
             Main.EntitySpriteDraw(
                 demonicSeal, drawPos, null,
                 EffectDrawing.Emission(bloodCrimson, (_currentStage == 3 ? 0.92f : 0.68f) + transitionBurst * 0.25f),
@@ -871,7 +884,6 @@ public sealed class LonginusSpearHoldout : ModProjectile
                 SpriteEffects.None, 0f
             );
 
-            // На 3-й стадии — второе встречно вращающееся внутреннее кольцо с раскалённым контуром
             if (_currentStage == 3)
             {
                 float innerDiam = 152f - transitionBurst * 35f;
@@ -882,7 +894,7 @@ public sealed class LonginusSpearHoldout : ModProjectile
                     SpriteEffects.None, 0f
                 );
             }
-            
+
             Main.EntitySpriteDraw(
                 bloom, drawPos, null,
                 EffectDrawing.Emission(bloodCrimson, 0.55f),
@@ -905,7 +917,7 @@ public sealed class LonginusSpearHoldout : ModProjectile
             );
         }
 
-       if (IsChargeThrowMode && _currentStage >= 2)
+        if (IsChargeThrowMode && _currentStage >= 2)
         {
             float pulse = 1f + MathF.Sin(time * 26f) * 0.07f;
             float silhouetteScale = (_currentStage == 3 ? 1.38f : 1.16f) * pulse;
@@ -922,6 +934,7 @@ public sealed class LonginusSpearHoldout : ModProjectile
                 drawRot, origin, scale2D * silhouetteScale, effects, 0f
             );
         }
+
         // Фантомный шлейф и воздушный конус для дистанционных ЛКМ-атак
         if (!IsChargeThrowMode)
         {
@@ -930,57 +943,75 @@ public sealed class LonginusSpearHoldout : ModProjectile
             Player owner = Main.player[Projectile.owner];
             Vector2 shoulderCenter = owner.RotatedRelativePoint(owner.MountedCenter);
 
-            int swingDir = (IsSecondCrossHit ? -1 : 1) * owner.direction;
-
-            // Берём SwingTrail из профиля копья (с фолбэком, если не задан)
-            var baseTrail = profile?.SwingTrail ?? new EffectDrawing.SwingTrailProfile(
-                OuterColor: new Color(32, 3, 8),
-                MidColor: new Color(210, 18, 42),
-                CoreColor: new Color(255, 195, 205),
-                InnerRadiusRatio: 0.42f,
-                OuterRadiusRatio: 1.06f,
-                ArcLengthRadians: 2.35f,
-                Opacity: 1.0f
-            );
-
-            var slashTrail = IsSecondCrossHit
-                ? baseTrail with
-                {
-                    CoreColor = Color.Lerp(baseTrail.CoreColor, Color.White, 0.45f),
-                    ArcLengthRadians = baseTrail.ArcLengthRadians * 1.08f,
-                    OuterRadiusRatio = baseTrail.OuterRadiusRatio + 0.03f
-                }
-                : baseTrail;
-
-            EffectDrawing.DrawSwingTrail(
-                pivotWorldPos: shoulderCenter,
-                currentAngle: _spearAngle,
-                swingDirection: swingDir,
-                bladeLength: _thrustOffset + 115f,
-                perspectiveTilt: 0.24f,
-                profile: slashTrail,
-                fadeMultiplier: thrustPulse
-            );
-
-            // Диагональный световой разрез креста
-            if (progress >= 0.25f)
+            if (IsThirdThrustHit)
             {
-                float slashT = Math.Clamp((progress - 0.25f) / 0.75f, 0f, 1f);
-                float crossAngle = _aimAngle + (IsSecondCrossHit ? -0.78f : 0.78f) * owner.direction;
-                Vector2 strikeZone = shoulderCenter + _aimAngle.ToRotationVector2() * (_thrustOffset + 75f) - Main.screenPosition;
-
+                // 3-й удар: направленный пронзающий конус/вспышка вдоль оси выпада
+                Vector2 tipScreen = Projectile.Center + _spearAngle.ToRotationVector2() * 115f - Main.screenPosition;
                 EffectDrawing.DrawSharpCrossFlare(
-                    screenPos: strikeZone,
-                    forwardRotation: crossAngle + MathHelper.PiOver2,
-                    progress: slashT,
-                    maxLengthPx: IsSecondCrossHit ? 270f : 230f,
-                    maxThicknessPx: IsSecondCrossHit ? 26f : 20f,
+                    screenPos: tipScreen,
+                    forwardRotation: _spearAngle + MathHelper.PiOver2,
+                    progress: progress,
+                    maxLengthPx: 320f,
+                    maxThicknessPx: 30f,
                     darkColor: abyssDark,
                     glowColor: bloodCrimson,
                     coreColor: hotCore,
-                    opacity: 0.92f,
-                    crossRatio: IsSecondCrossHit ? 0.85f : 0.0f
+                    opacity: 0.96f,
+                    crossRatio: 0.35f
                 );
+            }
+            else
+            {
+                int swingDir = (IsSecondCrossHit ? -1 : 1) * owner.direction;
+
+                var baseTrail = profile?.SwingTrail ?? new EffectDrawing.SwingTrailProfile(
+                    OuterColor: new Color(32, 3, 8),
+                    MidColor: new Color(210, 18, 42),
+                    CoreColor: new Color(255, 195, 205),
+                    InnerRadiusRatio: 0.42f,
+                    OuterRadiusRatio: 1.06f,
+                    ArcLengthRadians: 2.35f,
+                    Opacity: 1.0f
+                );
+
+                var slashTrail = IsSecondCrossHit
+                    ? baseTrail with
+                    {
+                        CoreColor = Color.Lerp(baseTrail.CoreColor, Color.White, 0.45f),
+                        ArcLengthRadians = baseTrail.ArcLengthRadians * 1.08f,
+                        OuterRadiusRatio = baseTrail.OuterRadiusRatio + 0.03f
+                    }
+                    : baseTrail;
+
+                EffectDrawing.DrawSwingTrail(
+                    pivotWorldPos: shoulderCenter,
+                    currentAngle: _spearAngle,
+                    swingDirection: swingDir,
+                    bladeLength: _thrustOffset + 115f,
+                    perspectiveTilt: 0.24f,
+                    profile: slashTrail,
+                    fadeMultiplier: thrustPulse
+                );
+
+                if (progress >= 0.25f)
+                {
+                    float slashT = Math.Clamp((progress - 0.25f) / 0.75f, 0f, 1f);
+                    float crossAngle = _aimAngle + (IsSecondCrossHit ? -0.78f : 0.78f) * owner.direction;
+                    Vector2 strikeZone = shoulderCenter + _aimAngle.ToRotationVector2() * (_thrustOffset + 75f) - Main.screenPosition;
+
+                    EffectDrawing.DrawSharpCrossFlare(
+                        screenPos: strikeZone,
+                        forwardRotation: crossAngle + MathHelper.PiOver2,
+                        progress: slashT,
+                        maxLengthPx: IsSecondCrossHit ? 270f : 230f,
+                        maxThicknessPx: IsSecondCrossHit ? 26f : 20f,
+                        darkColor: abyssDark,
+                        glowColor: bloodCrimson,
+                        coreColor: hotCore,
+                        opacity: 0.92f,
+                        crossRatio: IsSecondCrossHit ? 0.85f : 0.0f
+                    );
+                }
             }
 
             // Фантомные копии копья из HeavySwing
@@ -1005,7 +1036,7 @@ public sealed class LonginusSpearHoldout : ModProjectile
                 );
             }
         }
-        
+
         if (IsChargeThrowMode || IsSlashStroke)
         {
             float flameAlpha = IsChargeThrowMode ? (0.5f + 0.18f * _currentStage) : 0.5f;
@@ -1036,13 +1067,12 @@ public sealed class LonginusSpearHoldout : ModProjectile
                 drawRot, origin, scale2D * 0.97f, effects, 0f
             );
         }
-        
+
         Texture2D beam = EffectDrawing.SoftSharpDiamond;
         Vector2 beamOrigin = beam.Size() * 0.5f;
 
         if (!IsChargeThrowMode && _tetherArcs.Count > 0)
         {
-            // Крупный фокус энергии в ладони, из которого бьют молнии
             Texture2D bloom = EffectDrawing.SoftBloomCircle;
             Texture2D star = EffectDrawing.PointedStarRay;
             Vector2 handScreen = _handWorldPos - Main.screenPosition;
@@ -1059,7 +1089,6 @@ public sealed class LonginusSpearHoldout : ModProjectile
                 SpriteEffects.None, 0f
             );
 
-            // Внешний багровый 4-конечный ромб
             Main.EntitySpriteDraw(
                 star, handScreen, null,
                 EffectDrawing.Emission(bloodCrimson, 0.95f),
@@ -1073,7 +1102,6 @@ public sealed class LonginusSpearHoldout : ModProjectile
                 SpriteEffects.None, 0f
             );
 
-            // Яркая бело-розовая сердцевина
             Main.EntitySpriteDraw(
                 star, handScreen, null,
                 EffectDrawing.Emission(hotCore, 1.0f),
@@ -1087,13 +1115,8 @@ public sealed class LonginusSpearHoldout : ModProjectile
                 SpriteEffects.None, 0f
             );
 
-            // 1. Нестабильные молнии, улетающие за спину персонажа
             DrawArcList(beam, beamOrigin, _unstableBackArcs, 5.2f, abyssDark, bloodCrimson, hotCore);
-
-            // 2. Основные багровые молнии к копью
             DrawArcList(beam, beamOrigin, _tetherArcs, IsSlashStroke ? 8.5f : 6.8f, abyssDark, bloodCrimson, hotCore);
-
-            // 3. Чёрная спиральная молния поверх основного пучка
             DrawBlackArcList(beam, beamOrigin, _blackSpiralArcs, IsSlashStroke ? 9.5f : 8.0f, new Color(6, 0, 2), bloodCrimson);
         }
 
@@ -1154,6 +1177,7 @@ public sealed class LonginusSpearHoldout : ModProjectile
             }
         }
     }
+
     private static void DrawBlackArcList(
         Texture2D beam,
         Vector2 beamOrigin,
@@ -1178,7 +1202,6 @@ public sealed class LonginusSpearHoldout : ModProjectile
                 float edgeFade = MathF.Sin((i + 0.5f) / (pts.Length - 1) * MathHelper.Pi);
                 float thick = baseThickness * (0.45f + 0.55f * edgeFade);
 
-                // Багровая энергетическая окантовка по краям чёрной молнии
                 Main.EntitySpriteDraw(
                     beam, mid, null,
                     EffectDrawing.Emission(rimCrimson, 0.92f),
@@ -1186,7 +1209,6 @@ public sealed class LonginusSpearHoldout : ModProjectile
                     SpriteEffects.None, 0f
                 );
 
-                // Угольно-чёрная сердцевина молнии
                 Main.EntitySpriteDraw(
                     beam, mid, null,
                     EffectDrawing.Surface(pitchBlack, 0.98f),

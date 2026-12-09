@@ -54,7 +54,10 @@ public sealed class LonginusCinematicSystem : ModSystem
     private static float _spearWarpTarget;
     private static float _spearWarpIntensity;
     private static Vector2 _spearWarpCenter;
-
+    private static float _fisheyeIntensity;
+    private static Vector2 _fisheyeWorldCenter;
+    public static bool IsPostProcessingActive =>
+        _eclipseIntensity > 0.01f || _warpIntensity > 0.01f || _spearWarpIntensity > 0.01f || _fisheyeIntensity > 0.005f;
     private static readonly BlendState InvertScreenBlend = new()
     {
         ColorSourceBlend = Blend.InverseDestinationColor,
@@ -87,6 +90,11 @@ public sealed class LonginusCinematicSystem : ModSystem
             _spearWarpCenter = worldCenter;
             _spearWarpTarget = strength;
         }
+    }
+    public static void TriggerFisheye(Vector2 worldCenter, float strength = 1.0f)
+    {
+        _fisheyeWorldCenter = worldCenter;
+        _fisheyeIntensity = Math.Max(_fisheyeIntensity, strength);
     }
 
     public static void TriggerImpactFrame(Vector2 epicenter, int ticks = 4)
@@ -144,6 +152,7 @@ public sealed class LonginusCinematicSystem : ModSystem
         _warpIntensity = 0f;
         _spearWarpTarget = 0f;
         _spearWarpIntensity = 0f;
+        _fisheyeIntensity = 0f;
     }
 
 
@@ -312,6 +321,14 @@ public sealed class LonginusCinematicSystem : ModSystem
         if (_impactFrameTicks > 0)
             _impactFrameTicks--;
 
+         if (_fisheyeIntensity > 0.001f)
+        {
+            // Сначала быстрый спад пикового удара, затем плавное возвращение экрана в норму
+            _fisheyeIntensity = MathHelper.Lerp(_fisheyeIntensity, 0f, 0.055f);
+            if (_fisheyeIntensity < 0.004f)
+                _fisheyeIntensity = 0f;
+        }
+
         _eclipseIntensity = MathHelper.Lerp(_eclipseIntensity, _eclipseTarget, _eclipseTarget > _eclipseIntensity ? 0.16f : 0.05f);
         _eclipseTarget = 0f;
 
@@ -320,6 +337,7 @@ public sealed class LonginusCinematicSystem : ModSystem
         
         _spearWarpIntensity = MathHelper.Lerp(_spearWarpIntensity, _spearWarpTarget, _spearWarpTarget > _spearWarpIntensity ? 0.25f : 0.14f);
         _spearWarpTarget = 0f;
+       
 
         for (int i = Cracks.Count - 1; i >= 0; i--)
         {
@@ -413,7 +431,7 @@ public sealed class LonginusCinematicSystem : ModSystem
         RenderTarget2D screenTarget2,
         Color clearColor)
     {
-        if (Main.dedServ || (_eclipseIntensity <= 0.01f && _warpIntensity <= 0.01f) ||
+        if (Main.dedServ || !IsPostProcessingActive ||
             screenTarget1 == null || screenTarget2 == null)
         {
             orig(self, finalTexture, screenTarget1, screenTarget2, clearColor);
@@ -442,7 +460,7 @@ public sealed class LonginusCinematicSystem : ModSystem
                 source: screenTarget2,
                 destination: screenTarget1,
                 worldCenter: _warpWorldCenter,
-                vortexPower: _warpIntensity * 0.45f,
+                vortexPower: _warpIntensity * 0.3f,
                 maxRadius: 1.32f,
                 chromaStrength: 0.00f
             );
@@ -503,18 +521,35 @@ public sealed class LonginusCinematicSystem : ModSystem
             }
         }
 
+        // Рисуем все частицы ParticleSystem поверх скрученного мира, колец взрыва и инверсии
+        sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
+            DepthStencilState.None, RasterizerState.CullNone, null, targetTransform);
+        ParticleSystem.DrawAll(sb);
+        sb.End();
+
         // 4. МАЛЕНЬКИЙ ЦЕНТРАЛЬНЫЙ ВАРП: гравитационная линза чуть шире блэкхола поверх взрыва
         
         bool coreWarped = _warpIntensity > 0.85f && EffectDrawing.ApplySpaceWarpPass(
             source: worldCanvas,
             destination: coreWarpBuffer,
             worldCenter: _warpWorldCenter,
-            vortexPower: _warpIntensity * 0.85f,
-            maxRadius: 0.147f,
+            vortexPower: _warpIntensity * 0.65f,
+            maxRadius: 0.167f,
             chromaStrength: 0.0f
         );
 
         RenderTarget2D outputTarget = coreWarped ? coreWarpBuffer : worldCanvas;
+        RenderTarget2D fisheyeBuffer = outputTarget == screenTarget1 ? screenTarget2 : screenTarget1;
+
+        if (_fisheyeIntensity > 0.004f && EffectDrawing.ApplyFisheyePass(
+            source: outputTarget,
+            destination: fisheyeBuffer,
+            worldCenter: _fisheyeWorldCenter,
+            strength: _fisheyeIntensity,
+            radius: 1.05f))
+        {
+            outputTarget = fisheyeBuffer;
+        }
 
         // 5. Выводим финальный кадр на экран
         gd.SetRenderTarget(finalTexture);

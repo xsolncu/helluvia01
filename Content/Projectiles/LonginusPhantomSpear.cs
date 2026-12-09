@@ -74,16 +74,16 @@ public sealed class LonginusPhantomSpear : ModProjectile
             if (Projectile.owner == Main.myPlayer)
                 Projectile.rotation = (Main.MouseWorld - Projectile.Center).SafeNormalize(Vector2.UnitX).ToRotation();
 
-            if (!Main.dedServ && Main.rand.NextBool(4))
+            if (!Main.dedServ && Main.rand.NextBool(3))
             {
-                Dust d = Dust.NewDustPerfect(
-                    Projectile.Center + Main.rand.NextVector2Circular(12f, 12f),
-                    DustID.CrimsonTorch,
-                    Main.rand.NextVector2Circular(2f, 2f),
-                    Alpha: 30,
-                    Scale: 1.1f
+                Vector2 ashVel = new(Main.rand.NextFloat(-1.2f, 1.2f), Main.rand.NextFloat(-2.6f, -0.8f));
+                ParticleSystem.Spawn(
+                    ParticlePresets.AbyssAsh,
+                    Projectile.Center + Main.rand.NextVector2Circular(10f, 10f),
+                    ashVel,
+                    scaleMult: 0.75f,
+                    lifetimeOverride: 22
                 );
-                d.noGravity = true;
             }
         }
         else
@@ -92,14 +92,16 @@ public sealed class LonginusPhantomSpear : ModProjectile
 
             if (!Main.dedServ)
             {
-                Dust d = Dust.NewDustPerfect(
-                    Projectile.Center,
-                    DustID.LifeDrain,
-                    -Projectile.velocity * 0.12f,
-                    Alpha: 25,
-                    Scale: 1.25f
+                Vector2 trailVel = -Projectile.velocity.SafeNormalize(Vector2.Zero) * Main.rand.NextFloat(2f, 5.5f)
+                    + Main.rand.NextVector2Circular(1.2f, 1.2f);
+
+                ParticleSystem.Spawn(
+                    ParticlePresets.CrimsonNeedle,
+                    Projectile.Center + Main.rand.NextVector2Circular(8f, 8f),
+                    trailVel,
+                    scaleMult: 0.9f,
+                    lifetimeOverride: 15
                 );
-                d.noGravity = true;
             }
         }
     }

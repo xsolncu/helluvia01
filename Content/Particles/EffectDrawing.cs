@@ -169,6 +169,21 @@ public static class EffectDrawing
         string? NoiseTexture = null
     );
 
+    public sealed record SilkSteelTrailProfile(
+        Color OuterInkColor,
+        Color MidSteelColor,
+        Color CoreEdgeColor,
+        float InnerRadiusRatio = 0.22f,
+        float OuterRadiusRatio = 1.18f,
+        float ArcLengthRadians = 4.1f,
+        float FlowSpeed = 1.35f,
+        float InkTurbulence = 0.78f,
+        float SilkThreadDensity = 28f,
+        float EdgeSharpness = 5.8f,
+        float Opacity = 0.95f
+    );
+
+
     private static readonly Dictionary<string, Asset<Texture2D>> textures = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Effect?> _shaders = new(StringComparer.OrdinalIgnoreCase);
     public static Effect? SpaceWarpShader => GetShader("helluvia01/Content/Effects/LonginusSpaceWarp");
@@ -176,7 +191,11 @@ public static class EffectDrawing
     public static Effect? UniverseCollapseShader => GetShader("helluvia01/Content/Effects/UniverseCollapse");
     public static Effect? CrimsonLightningShader => GetShader("helluvia01/Content/Effects/CrimsonLightning");
     private static Effect? _seraphicRiftShader;
+    public static Effect? FisheyeShader => GetShader("helluvia01/Content/Effects/FisheyeWarp");
     private static Asset<Effect>? _swingTrailShader;
+    private static Effect? _silkSteelShader;
+    private static bool _silkSteelLoadFailed;
+    
 
 
     private static Texture2D? _softBloomCircle;
@@ -194,7 +213,9 @@ public static class EffectDrawing
 
 
 
+
 private static readonly VertexPositionColorTexture[] _swingVertices = new VertexPositionColorTexture[128];
+private static VertexPositionColorTexture[] _silkSteelVertices = new VertexPositionColorTexture[128];
 
 
     internal static Asset<Texture2D> Texture(string path)
@@ -307,7 +328,6 @@ private static readonly VertexPositionColorTexture[] _swingVertices = new Vertex
                 if (fx != null && !fx.IsDisposed)
                     shadersToDispose.Add(fx);
             }
-            _shaders.Clear();
 
             Main.QueueMainThreadAction(() =>
             {
@@ -318,7 +338,39 @@ private static readonly VertexPositionColorTexture[] _swingVertices = new Vertex
                 }
             });
         }
+        if (_softShockwaveRing != null)
+        {
+            Texture2D texToDispose = _softShockwaveRing;
+            _softShockwaveRing = null;
+            Main.QueueMainThreadAction(() =>
+            {
+                if (!texToDispose.IsDisposed)
+                    texToDispose.Dispose();
+            });
+        }
+        if (_demonicRuneRing != null)
+        {
+            Texture2D texToDispose = _demonicRuneRing;
+            _demonicRuneRing = null;
+            Main.QueueMainThreadAction(() =>
+            {
+                if (!texToDispose.IsDisposed)
+                    texToDispose.Dispose();
+            });
+        }
+        if (_silkSteelShader != null)
+        {
+            Effect shader = _silkSteelShader;
+            _silkSteelShader = null;
+            Main.QueueMainThreadAction(() =>
+            {
+                if (!shader.IsDisposed)
+                    shader.Dispose();
+            });
+        }
+        _silkSteelLoadFailed = false;
         _swingTrailShader = null;
+            _shaders.Clear();
 
         
         
@@ -1210,13 +1262,14 @@ private static readonly VertexPositionColorTexture[] _swingVertices = new Vertex
         }
     }
     public static void DrawSwingTrail(
-    Vector2 pivotWorldPos,
-    float currentAngle,
-    int swingDirection,
-    float bladeLength,
-    float perspectiveTilt,
-    SwingTrailProfile profile,
-    float fadeMultiplier = 1f)
+        Vector2 pivotWorldPos,
+        float currentAngle,
+        int swingDirection,
+        float bladeLength,
+        float perspectiveTilt,
+        SwingTrailProfile profile,
+        float fadeMultiplier = 1f,
+        float ellipseRotation = 0f)
 {
     if (Main.dedServ || fadeMultiplier <= 0.01f || profile.Opacity <= 0.01f)
         return;
@@ -1231,44 +1284,50 @@ private static readonly VertexPositionColorTexture[] _swingVertices = new Vertex
 
     const int segments = 48; // 98 вершин (укладывается в буфер 128)
     float tiltScaleY = 1f - Math.Clamp(perspectiveTilt, 0f, 0.85f) * 0.55f;
+    float cosRot = ellipseRotation != 0f ? MathF.Cos(ellipseRotation) : 1f;
+        float sinRot = ellipseRotation != 0f ? MathF.Sin(ellipseRotation) : 0f;
 
     for (int i = 0; i <= segments; i++)
-{
-    float u = i / (float)segments;
-    float angleOffset = (1f - u) * profile.ArcLengthRadians * swingDirection;
-    float angle = currentAngle - angleOffset;
+    {
+        float u = i / (float)segments;
+        float angleOffset = (1f - u) * profile.ArcLengthRadians * swingDirection;
+        float angle = currentAngle - angleOffset;
+        float localAngle = angle - ellipseRotation;
+        Vector2 localDir = new(MathF.Cos(localAngle), MathF.Sin(localAngle) * tiltScaleY);
+        Vector2 dir = ellipseRotation != 0f
+            ? new Vector2(localDir.X * cosRot - localDir.Y * sinRot, localDir.X * sinRot + localDir.Y * cosRot)
+            : localDir;
 
-    // Плавное сужение в острую точку и на хвосте (0 -> 0.78), и у самого лезвия (0.78 -> 1.0)
-    float tailT = Math.Clamp(u / 0.78f, 0f, 1f);
-    float headT = Math.Clamp((1f - u) / 0.22f, 0f, 1f);
+        // Плавное сужение в острую точку и на хвосте (0 -> 0.78), и у самого лезвия (0.78 -> 1.0)
+        float tailT = Math.Clamp(u / 0.78f, 0f, 1f);
+        float headT = Math.Clamp((1f - u) / 0.22f, 0f, 1f);
 
-    float widthTaper = MathF.Pow(MathHelper.SmoothStep(0f, 1f, tailT), 0.65f)
-                     * MathF.Pow(MathHelper.SmoothStep(0f, 1f, headT), 0.55f);
+        float widthTaper = MathF.Pow(MathHelper.SmoothStep(0f, 1f, tailT), 0.65f)
+                        * MathF.Pow(MathHelper.SmoothStep(0f, 1f, headT), 0.55f);
 
-    float alphaTail = MathHelper.SmoothStep(0f, 1f, Math.Clamp(u / 0.35f, 0f, 1f));
-    float alphaHead = MathHelper.SmoothStep(0f, 1f, Math.Clamp((1f - u) / 0.22f, 0f, 1f));
-    float alphaTaper = MathF.Pow(alphaTail * alphaHead, 1.4f);
+        float alphaTail = MathHelper.SmoothStep(0f, 1f, Math.Clamp(u / 0.35f, 0f, 1f));
+        float alphaHead = MathHelper.SmoothStep(0f, 1f, Math.Clamp((1f - u) / 0.22f, 0f, 1f));
+        float alphaTaper = MathF.Pow(alphaTail * alphaHead, 1.4f);
 
-    float innerR = bladeLength * MathHelper.Lerp(profile.OuterRadiusRatio, profile.InnerRadiusRatio, widthTaper);
-    float outerR = bladeLength * profile.OuterRadiusRatio;
+        float innerR = bladeLength * MathHelper.Lerp(profile.OuterRadiusRatio, profile.InnerRadiusRatio, widthTaper);
+        float outerR = bladeLength * profile.OuterRadiusRatio;
 
-    Vector2 dir = new(MathF.Cos(angle), MathF.Sin(angle) * tiltScaleY);
-    Vector2 innerWorld = pivotWorldPos + dir * innerR;
-    Vector2 outerWorld = pivotWorldPos + dir * outerR;
+        Vector2 innerWorld = pivotWorldPos + dir * innerR;
+        Vector2 outerWorld = pivotWorldPos + dir * outerR;
 
-    Color vColor = Color.White * alphaTaper;
-    int vIdx = i * 2;
-    _swingVertices[vIdx] = new VertexPositionColorTexture(
-        new Vector3(innerWorld - Main.screenPosition, 0f),
-        vColor,
-        new Vector2(u, 0f)
-    );
-    _swingVertices[vIdx + 1] = new VertexPositionColorTexture(
-        new Vector3(outerWorld - Main.screenPosition, 0f),
-        vColor,
-        new Vector2(u, 1f)
-    );
-}
+        Color vColor = Color.White * alphaTaper;
+        int vIdx = i * 2;
+        _swingVertices[vIdx] = new VertexPositionColorTexture(
+            new Vector3(innerWorld - Main.screenPosition, 0f),
+            vColor,
+            new Vector2(u, 0f)
+        );
+        _swingVertices[vIdx + 1] = new VertexPositionColorTexture(
+            new Vector3(outerWorld - Main.screenPosition, 0f),
+            vColor,
+            new Vector2(u, 1f)
+        );
+    }
 
     GraphicsDevice gd = Main.instance.GraphicsDevice;
     Viewport vp = gd.Viewport;
@@ -1920,5 +1979,154 @@ public static void DrawSeraphicStarburstAndRunes(
                 }
             }
         }
+    }
+    /// <summary>
+    /// Применяет выпуклое искажение объектива (fisheye) вокруг worldCenter.
+    /// </summary>
+    public static bool ApplyFisheyePass(
+        RenderTarget2D source,
+        RenderTarget2D destination,
+        Vector2 worldCenter,
+        float strength,
+        float radius = 0.95f)
+    {
+        if (Main.dedServ || strength <= 0.003f)
+            return false;
+
+        Effect? shader = FisheyeShader;
+        if (shader == null)
+            return false;
+
+        GraphicsDevice gd = Main.instance.GraphicsDevice;
+        SpriteBatch sb = Main.spriteBatch;
+
+        float padX = (source.Width - Main.screenWidth) * 0.5f;
+        float padY = (source.Height - Main.screenHeight) * 0.5f;
+
+        Vector2 screenPos = Vector2.Transform(worldCenter - Main.screenPosition, Main.GameViewMatrix.TransformationMatrix);
+        Vector2 centerUV = new(
+            (screenPos.X + padX) / Math.Max(1f, source.Width),
+            (screenPos.Y + padY) / Math.Max(1f, source.Height)
+        );
+        Vector2 aspect = new(source.Width / (float)Math.Max(1, source.Height), 1f);
+
+        gd.SetRenderTarget(destination);
+        gd.Clear(Color.Black);
+
+        shader.Parameters["uCenterUV"]?.SetValue(centerUV);
+        shader.Parameters["uAspect"]?.SetValue(aspect);
+        shader.Parameters["uStrength"]?.SetValue(strength);
+        shader.Parameters["uRadius"]?.SetValue(radius);
+
+        sb.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.LinearClamp,
+            DepthStencilState.None, RasterizerState.CullNone, shader);
+        sb.Draw(source, Vector2.Zero, Color.White);
+        sb.End();
+
+        return true;
+    }
+    private static Effect? GetSilkSteelShader()
+    {
+        if (_silkSteelShader != null && !_silkSteelShader.IsDisposed)
+            return _silkSteelShader;
+
+        if (_silkSteelLoadFailed)
+            return null;
+
+        try
+        {
+            byte[] bytecode = ModContent.GetFileBytes("helluvia01/Content/Effects/SilkSteelTrail.fxb");
+            _silkSteelShader = new Effect(Main.instance.GraphicsDevice, bytecode);
+            return _silkSteelShader;
+        }
+        catch
+        {
+            _silkSteelLoadFailed = true;
+            return null;
+        }
+    }
+
+
+    public static void DrawSilkSteelTrail(
+        Vector2 pivotWorldPos,
+        float currentAngle,
+        int swingDirection,
+        float bladeLength,
+        float perspectiveTilt,
+        SilkSteelTrailProfile profile,
+        float fadeMultiplier = 1f)
+    {
+        if (Main.dedServ || fadeMultiplier <= 0.01f || profile.ArcLengthRadians <= 0.04f)
+            return;
+
+        Effect? effect = GetSilkSteelShader();
+        if (effect == null)
+            return;
+
+        GraphicsDevice gd = Main.instance.GraphicsDevice;
+        Viewport vp = gd.Viewport;
+        if (vp.Width <= 0 || vp.Height <= 0)
+            return;
+
+        const int segments = 28;
+        int vertCount = (segments + 1) * 2;
+        if (_silkSteelVertices.Length < vertCount)
+            _silkSteelVertices = new VertexPositionColorTexture[vertCount * 2];
+
+        float innerRadius = bladeLength * profile.InnerRadiusRatio;
+        float outerRadius = bladeLength * profile.OuterRadiusRatio;
+        float tiltScaleY = 1f - Math.Clamp(perspectiveTilt, 0f, 0.85f) * 0.65f;
+        Vector2 screenPivot = pivotWorldPos - Main.screenPosition;
+
+        for (int i = 0; i <= segments; i++)
+        {
+            float u = i / (float)segments;
+            float angle = currentAngle - swingDirection * (profile.ArcLengthRadians * u);
+            float taperOuter = MathHelper.Lerp(outerRadius, MathHelper.Lerp(innerRadius, outerRadius, 0.35f), u * u);
+
+            Vector2 dir = new(MathF.Cos(angle), MathF.Sin(angle) * tiltScaleY);
+            Vector2 innerScreen = screenPivot + dir * innerRadius;
+            Vector2 outerScreen = screenPivot + dir * taperOuter;
+
+            Color vCol = Color.White * fadeMultiplier;
+            _silkSteelVertices[i * 2] = new VertexPositionColorTexture(new Vector3(innerScreen, 0f), vCol, new Vector2(u, 0f));
+            _silkSteelVertices[i * 2 + 1] = new VertexPositionColorTexture(new Vector3(outerScreen, 0f), vCol, new Vector2(u, 1f));
+        }
+
+        Main.spriteBatch.End();
+
+        gd.BlendState = BlendState.AlphaBlend;
+        gd.DepthStencilState = DepthStencilState.None;
+        gd.RasterizerState = RasterizerState.CullNone;
+        gd.SamplerStates[0] = SamplerState.LinearWrap;
+
+        Matrix projection = Matrix.CreateOrthographicOffCenter(0f, vp.Width, vp.Height, 0f, -1f, 1f);
+        Matrix transform = Main.GameViewMatrix.TransformationMatrix * projection;
+
+        effect.Parameters["uTransformMatrix"]?.SetValue(transform);
+        effect.Parameters["uTime"]?.SetValue(Main.GlobalTimeWrappedHourly * profile.FlowSpeed);
+        effect.Parameters["uOuterColor"]?.SetValue(profile.OuterInkColor.ToVector4());
+        effect.Parameters["uMidColor"]?.SetValue(profile.MidSteelColor.ToVector4());
+        effect.Parameters["uCoreColor"]?.SetValue(profile.CoreEdgeColor.ToVector4());
+        effect.Parameters["uInkTurbulence"]?.SetValue(profile.InkTurbulence);
+        effect.Parameters["uSilkThreads"]?.SetValue(profile.SilkThreadDensity);
+        effect.Parameters["uSharpness"]?.SetValue(profile.EdgeSharpness);
+        effect.Parameters["uOpacity"]?.SetValue(profile.Opacity * fadeMultiplier);
+
+        foreach (EffectPass pass in effect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _silkSteelVertices, 0, vertCount - 2);
+        }
+
+        Main.spriteBatch.Begin(
+            SpriteSortMode.Deferred,
+            BlendState.AlphaBlend,
+            Main.DefaultSamplerState,
+            DepthStencilState.None,
+            Main.Rasterizer,
+            null,
+            Main.GameViewMatrix.TransformationMatrix
+        );
     }
 }

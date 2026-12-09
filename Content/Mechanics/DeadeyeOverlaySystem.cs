@@ -9,6 +9,8 @@ using Terraria.GameContent;
 using Terraria.ModLoader;
 using Terraria.UI;
 using helluvia01.Content.Items;
+using helluvia01.Content.Particles;
+using helluvia01.Content.UI;
 
 namespace helluvia01.Content.Mechanics;
 

@@ -7,6 +7,7 @@ using Terraria;
 using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
+using ParticleStyle = helluvia01.Content.Mechanics.ParticleStyle;
 
 namespace helluvia01.Content.Items;
 

@@ -97,11 +97,45 @@ Items: {
 		DisplayName: Longinus Crimson Spear
 		Tooltip: ""
 	}
+
+	SacredOmen: {
+		DisplayName: The Sacred Omen
+		Tooltip: ""
+	}
+
+	VajraDuelistBlade: {
+		DisplayName: Vajra Duelist Blade
+		Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Sakura   {0} active   +{1}/frame   {2} skipped   update {3} ms   draw {4} ms
 
 Configs: {
+	ChallengeConfig: {
+		DisplayName: Challenge Settings
+
+		SacredOmenRunSpeedBonusPercent: {
+			Label: The Sacred Omen — Run Speed Bonus (%)
+			Tooltip: Adjusts the movement speed bonus granted while wearing The Sacred Omen.
+		}
+
+		EnableSpelunkerVision: {
+			Label: The Sacred Omen — Spelunker Vision
+			Tooltip: Highlights nearby ores, chests, and treasures while wearing The Sacred Omen.
+		}
+
+		EnableHunterVision: {
+			Label: The Sacred Omen — Hunter Vision
+			Tooltip: Highlights nearby enemies while wearing The Sacred Omen.
+		}
+
+		EnableSacredOmenAura: {
+			Label: The Sacred Omen — Character Aura
+			Tooltip: Displays the rotating sigil and embers behind your character while wearing The Sacred Omen.
+		}
+	}
+
 	SakuraVisualConfig: {
 		DisplayName: Sakura effects
 
@@ -254,6 +288,12 @@ Configs: {
 	}
 }
 
+Keybinds: {
+	ToggleSpelunkerVision.DisplayName: Toggle Spelunker Vision (Sacred Omen)
+	ToggleHunterVision.DisplayName: Toggle Hunter Vision (Sacred Omen)
+	"Deadeye Gun Spin (Taunt).DisplayName": Deadeye  Gun  Spin ( Taunt)
+}
+
 Projectiles: {
 	AbsoluteSwing.DisplayName: Severance
 	AbsoluteAfterstroke.DisplayName: Seraphic echo
@@ -290,9 +330,8 @@ Projectiles: {
 	LonginusThrownSpear.DisplayName: Longinus Thrown Spear
 	LonginusPhantomSpear.DisplayName: Longinus Phantom Spear
 	LonginusSpatialRift.DisplayName: Longinus Spatial Rift
+	WaterfowlBladeDance.DisplayName: Waterfowl Blade Dance
 }
-
-"Keybinds.Deadeye Gun Spin (Taunt).DisplayName": Deadeye  Gun  Spin ( Taunt)
 
 MonsterAffixes: {
 	Exploding.PrefixName: Exploding

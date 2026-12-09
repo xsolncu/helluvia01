@@ -20,6 +20,14 @@ public sealed class SolarisExecutioner : CustomMeleeWeapon
 
     public override MeleeWeaponProfile Profile { get; } = new()
     {
+        IdleStance = new(
+            BladeAngle: -2.25f,
+            HandOffset: new Vector2(3f, -2f),
+            TwoHanded: false,
+            BreathAmplitude: 0.035f,
+            ShowGlowInIdle: true,
+            IdleGlowIntensity: 0.55f
+        ),
         Tooltip = new(
             PrimaryColor: new Color(255, 200, 75),    // Расплавленное золото
             DarkColor: new Color(95, 35, 10),         // Обугленная бронза в тени волны

@@ -57,9 +57,11 @@ public sealed record MeleeWeaponProfile
     public TooltipProfile? Tooltip { get; init; }
     public EffectDrawing.SwingTrailProfile? SwingTrail { get; init; }
     public ItemChargesProfile? Charges { get; init; }
+    public EffectDrawing.SilkSteelTrailProfile? SilkSteelTrail { get; init; }
+    public IdleStanceProfile? IdleStance { get; init; }
 
     public EffectDrawing.GlowStyleProfile? BladeGlowStyle { get; init; }       // Свечение самого клинка в руках
-public EffectDrawing.GlowStyleProfile? SpecialGlowStyle { get; init; }     // Свечение рывков, взрывов, разломов
+    public EffectDrawing.GlowStyleProfile? SpecialGlowStyle { get; init; }     // Свечение рывков, взрывов, разломов
     
     
     public string? BladeGlowTexture { get; init; } // Текстура свечения лезвия и граней (того же размера, что и спрайт оружия)
@@ -269,6 +271,7 @@ public sealed record MeleeStroke(float? Ready = null, float? Drawn = null, float
     int? ParticleCount = null, IReadOnlyList<BladeArc?>? Arcs = null, TrailSettings? TipTrail = null,
     SwingCurve Curve = SwingCurve.Standard,
     EffectDrawing.SwingTrailProfile? SwingTrail = null,
+    EffectDrawing.SilkSteelTrailProfile? SilkSteelTrail = null,
     float ReachExtend = 0f,       // Выдвижение топора вперёд в пике удара (пиксели)
     float PerspectiveTilt = 0f,   // 0..1 — 2.5D-перспективное сжатие для горизонтального разворота
     float FullSpinTurns = 0f)     // Полные обороты при замахе (например, 1f для прокрута 360°)
@@ -347,5 +350,17 @@ public sealed record MeleeStroke(float? Ready = null, float? Drawn = null, float
         float TipSparkOpacity = 1f,
         float TipSparkScale = 1f
     );
+    public sealed record IdleStanceProfile(
+    float BladeAngle = 2.15f,             // Угол клинка в покое (в радианах для направления вправо)
+    Vector2 HandOffset = default,         // Смещение кисти от центра тела
+    float ArmAngleOffset = 0f,            // Поправка угла руки (если null/0 — считается от BladeAngle)
+    bool TwoHanded = false,               // Поддерживать ли второй рукой (актуально для копий и двуручников)
+    float BreathAmplitude = 0.045f,       // Амплитуда плавного покачивания в стойке
+    float BreathSpeed = 2.6f,             // Скорость дыхания в стойке
+    int PostComboFlourishTicks = 0,       // Длительность прокрута при возврате в стойку после финишера (0 = без прокрута)
+    float FlourishSpins = 1.0f,           // Количество оборотов при прокруте
+    bool ShowGlowInIdle = false,          // Подсвечивать ли BladeGlowTexture в покое
+    float IdleGlowIntensity = 0.45f       // Яркость свечения в стойке
+);
 }
     
