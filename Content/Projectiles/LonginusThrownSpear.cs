@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using helluvia01.Content.Graphics;
 using helluvia01.Content.Items.Weapons.Melee;
 using helluvia01.Content.Mechanics;
 using helluvia01.Content.Particles;
@@ -96,9 +97,30 @@ public sealed class LonginusThrownSpear : ModProjectile
 
         // 1-я стадия — без варпа; 2-я — слабый шлейф (0.28f); 3-я — полный варп (1.0f)
         if (ChargeStage == 2)
-            LonginusCinematicSystem.RequestSpearWarp(Projectile.Center, 0.28f);
+        {
+            ScreenPostProcessSystem.RequestFocusWarp(
+                worldCenter: Projectile.Center,
+                strength: 0.28f,
+                powerScale: 0.15f,
+                maxRadius: 0.34f,
+                chroma: 0f,
+                rise: 0.25f,
+                fall: 0.14f
+            );
+        }
         else if (ChargeStage >= 3)
-            LonginusCinematicSystem.RequestSpaceDistortion(Projectile.Center, 1.0f);
+        {
+            ScreenPostProcessSystem.ConfigureCoreSingularityWarp(threshold: 0.85f, powerScale: 0.65f, maxRadius: 0.167f);
+            ScreenPostProcessSystem.RequestWorldSpaceWarp(
+                worldCenter: Projectile.Center,
+                strength: 1.0f,
+                powerScale: 0.30f,
+                maxRadius: 1.32f,
+                chroma: 0f,
+                rise: 0.48f,
+                fall: 0.035f
+            );
+        }
 
         if (!Main.dedServ)
         {
@@ -162,6 +184,8 @@ public sealed class LonginusThrownSpear : ModProjectile
     private void BeginImpale(Vector2 anchorPos, int npcIndex, Vector2 npcOffset)
     {
         _impaled = true;
+         if (npcIndex == -1 && ChargeStage >= 2 && !Main.dedServ)
+             ScreenPostProcessSystem.AddScorchCrack(anchorPos, 0.85f + 0.25f * ChargeStage, 260);
         _impaleTimer = 0;
         _impaleAnchorPos = anchorPos;
         _impaledNpcIndex = npcIndex;

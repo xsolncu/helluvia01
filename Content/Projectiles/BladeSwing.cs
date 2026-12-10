@@ -11,6 +11,7 @@ using Terraria.ID;
 using Terraria.ModLoader;
 using static helluvia01.Content.Mechanics.MeleeStroke;
 using helluvia01.Content.Items;
+using helluvia01.Content.Graphics;
 
 namespace helluvia01.Content.Projectiles;
 
@@ -80,8 +81,14 @@ public ReadOnlyMemory<Vector2>? TrailPoints => tipHistory.AsMemory(0, tipCount);
         if (Cutting && Profile.Particles != null)
             EmitSlash();
 
-        if (!Main.dedServ && Cutting && Profile.SwingDust is { } dustCfg)
-            EmitSwingDust(dustCfg);
+        if (!Main.dedServ && Cutting)
+        {
+            if (Profile.SwingDust is { } dustCfg)
+                EmitSwingDust(dustCfg);
+
+            if (Projectile.owner == Main.myPlayer && Profile.HeavySwing is { SwingDistortion.IsEmpty: false } heavySwing)
+                heavySwing.SwingDistortion.SubmitTo(Projectile.Center + Projectile.rotation.ToRotationVector2() * (EdgeLength * 0.65f));
+        }
 
         float light = Casting ? ChargeIntensity() : TrailIntensity(Progress, 0f);
         if (Profile.BladeLight is Vector3 color)
@@ -210,12 +217,21 @@ public ReadOnlyMemory<Vector2>? TrailPoints => tipHistory.AsMemory(0, tipCount);
             if (heavy.HitstopTicks > 0)
                 TriggerHitstop(heavy.HitstopTicks);
 
-            if (!Main.dedServ && heavy.HitstopShake > 0f && Projectile.owner == Main.myPlayer)
+            if (!Main.dedServ && Projectile.owner == Main.myPlayer)
             {
-                Vector2 dir = Projectile.rotation.ToRotationVector2();
-                Main.instance.CameraModifiers.Add(new PunchCameraModifier(
-                    target.Center, dir, heavy.HitstopShake, 8f, 8, 500f
-                ));
+                if (heavy.HitstopShake > 0f)
+                {
+                    Vector2 dir = Projectile.rotation.ToRotationVector2();
+                    Main.instance.CameraModifiers.Add(new PunchCameraModifier(
+                        target.Center, dir, heavy.HitstopShake, 8f, 8, 500f
+                    ));
+                }
+
+                if (heavy.ImpactFrameTicks > 0)
+                    ScreenPostProcessSystem.TriggerImpactFrame(target.Center, heavy.ImpactFrameTicks, withDesaturate: false);
+
+                if (heavy.HitFisheyeStrength > 0.004f)
+                    ScreenPostProcessSystem.TriggerFisheye(target.Center, heavy.HitFisheyeStrength, radius: 0.85f, decay: 0.14f);
             }
         }
     }

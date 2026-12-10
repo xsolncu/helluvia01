@@ -112,6 +112,11 @@ Items: {
 		// DisplayName: Blasphemous Blade
 		// Tooltip: ""
 	}
+
+	BloodOathRelic: {
+		// DisplayName: Blood Oath Relic
+		// Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Сакура   {0} активно   +{1}/кадр   {2} пропущено   обновление {3} мс   отрисовка {4} мс
@@ -337,6 +342,7 @@ Projectiles: {
 	// LonginusSpatialRift.DisplayName: Longinus Spatial Rift
 	// WaterfowlBladeDance.DisplayName: Waterfowl Blade Dance
 	// BlasphemousCyclone.DisplayName: Blasphemous Cyclone
+	// EventHorizonOrbiter.DisplayName: Event Horizon Orbiter
 }
 
 MonsterAffixes: {

@@ -1,6 +1,8 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using helluvia01.Content.Graphics;
+using helluvia01.Content.Mechanics.Perks;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using ReLogic.Content;
@@ -198,6 +200,12 @@ public static class EffectDrawing
     private static uint _lastBloodSpawnFrame;
     private static float _prevBloodArcAngle;
     private static Vector2 _prevBloodPivot;
+    private static bool _sumiInkBleedChecked;
+    private static bool _silkSteelLoadFailed;
+private static bool _demonicSealShaderChecked;
+
+/// <summary>Остроугольная оккультная печать с внешними терновыми зубцами и внутренними клиньями.</summary>
+
 
 
 
@@ -211,10 +219,17 @@ public static class EffectDrawing
     public static Effect? FisheyeShader => GetShader("helluvia01/Content/Effects/FisheyeWarp");
     private static Asset<Effect>? _swingTrailShader;
     private static Effect? _silkSteelShader;
-    private static bool _silkSteelLoadFailed;
+    private static Effect? _sumiInkBleedShader;
+    private static Effect? _demonicSealShader;
+
+
     
 
 
+    
+    private static Texture2D? _cursedHexSeal;
+    private static Texture2D? _sumiInkBlot;
+    private static Texture2D? _calligraphyEnsoRing;
     private static Texture2D? _softBloomCircle;
     private static Texture2D? _softBeamRibbon;
     private static Texture2D? _softVortexSwirl;
@@ -225,6 +240,10 @@ public static class EffectDrawing
     private static Texture2D? _pointedStarRay;
     private static Texture2D? _demonicRuneRing;
     public static Texture2D DemonicRuneRing => _demonicRuneRing ??= CreateDemonicRuneRingTexture(512);
+    public static Texture2D SumiInkBlot => _sumiInkBlot ??= CreateSumiInkBlotTexture(256);
+    public static Texture2D CalligraphyEnsoRing => _calligraphyEnsoRing ??= CreateCalligraphyEnsoTexture(320);
+    public static Texture2D CursedHexSeal => _cursedHexSeal ??= CreateCursedHexSealTexture(320);
+
     
 
 
@@ -244,155 +263,68 @@ private static VertexPositionColorTexture[] _silkSteelVertices = new VertexPosit
         return asset;
     }
 
-    internal static void Clear()
+   internal static void Clear()
+{
+    var toDispose = new List<IDisposable>(16);
+
+    static void Take<T>(ref T? resource, List<IDisposable> list) where T : class, IDisposable
     {
-        textures.Clear();
-
-        if (_softBloomCircle != null)
+        if (resource != null)
         {
-            Texture2D texToDispose = _softBloomCircle;
-            _softBloomCircle = null;
-
-            Main.QueueMainThreadAction(() =>
-            {
-                if (!texToDispose.IsDisposed)
-                    texToDispose.Dispose();
-            }); 
+            list.Add(resource);
+            resource = null;
         }
-        if (_softBeamRibbon != null)
-        {
-            Texture2D texToDispose = _softBeamRibbon;
-            _softBeamRibbon = null;
-
-            Main.QueueMainThreadAction(() =>
-            {
-                if (!texToDispose.IsDisposed)
-                    texToDispose.Dispose();
-            });
-        }
-        if (_softVortexSwirl != null)
-        {
-            Texture2D texToDispose = _softVortexSwirl;
-            _softVortexSwirl = null;
-
-            Main.QueueMainThreadAction(() =>
-            {
-                if (!texToDispose.IsDisposed)
-                    texToDispose.Dispose();
-            });
-        }
-        if (_softDiamondShard != null)
-        {
-            Texture2D texToDispose = _softDiamondShard;
-            _softDiamondShard = null;
-
-            Main.QueueMainThreadAction(() =>
-            {
-                if (!texToDispose.IsDisposed)
-                    texToDispose.Dispose();
-            });
-        }
-        if (_softSharpDiamond != null)
-        {
-            Texture2D texToDispose = _softSharpDiamond;
-            _softSharpDiamond = null;
-
-            Main.QueueMainThreadAction(() =>
-            {
-                if (!texToDispose.IsDisposed)
-                    texToDispose.Dispose();
-            });
-        }
-        if (_seraphicRiftShader != null)
-        {
-            Effect fxToDispose = _seraphicRiftShader;
-            _seraphicRiftShader = null;
-
-            Main.QueueMainThreadAction(() =>
-            {
-                if (!fxToDispose.IsDisposed)
-                    fxToDispose.Dispose();
-            });
-        }
-        if (_seraphicRuneRing != null)
-        {
-            Texture2D texToDispose = _seraphicRuneRing;
-            _seraphicRuneRing = null;
-
-            Main.QueueMainThreadAction(() =>
-            {
-                if (!texToDispose.IsDisposed)
-                    texToDispose.Dispose();
-            });
-        }
-        if (_pointedStarRay != null)
-        {
-            Texture2D texToDispose = _pointedStarRay;
-            _pointedStarRay = null;
-
-            Main.QueueMainThreadAction(() =>
-            {
-                if (!texToDispose.IsDisposed)
-                    texToDispose.Dispose();
-            });
-        }
-        if (_shaders.Count > 0)
-        {
-            List<Effect> shadersToDispose = new(_shaders.Count);
-            foreach (Effect? fx in _shaders.Values)
-            {
-                if (fx != null && !fx.IsDisposed)
-                    shadersToDispose.Add(fx);
-            }
-
-            Main.QueueMainThreadAction(() =>
-            {
-                for (int i = 0; i < shadersToDispose.Count; i++)
-                {
-                    if (!shadersToDispose[i].IsDisposed)
-                        shadersToDispose[i].Dispose();
-                }
-            });
-        }
-        if (_softShockwaveRing != null)
-        {
-            Texture2D texToDispose = _softShockwaveRing;
-            _softShockwaveRing = null;
-            Main.QueueMainThreadAction(() =>
-            {
-                if (!texToDispose.IsDisposed)
-                    texToDispose.Dispose();
-            });
-        }
-        if (_demonicRuneRing != null)
-        {
-            Texture2D texToDispose = _demonicRuneRing;
-            _demonicRuneRing = null;
-            Main.QueueMainThreadAction(() =>
-            {
-                if (!texToDispose.IsDisposed)
-                    texToDispose.Dispose();
-            });
-        }
-        if (_silkSteelShader != null)
-        {
-            Effect shader = _silkSteelShader;
-            _silkSteelShader = null;
-            Main.QueueMainThreadAction(() =>
-            {
-                if (!shader.IsDisposed)
-                    shader.Dispose();
-            });
-        }
-        _silkSteelLoadFailed = false;
-        _swingTrailShader = null;
-        _shaders.Clear();
-        _slashBlood.Clear();
-
-        
-        
     }
 
+    Take(ref _softBloomCircle, toDispose);
+    Take(ref _softBeamRibbon, toDispose);
+    Take(ref _softVortexSwirl, toDispose);
+    Take(ref _softDiamondShard, toDispose);
+    Take(ref _softSharpDiamond, toDispose);
+    Take(ref _seraphicRuneRing, toDispose);
+    Take(ref _pointedStarRay, toDispose);
+    Take(ref _softShockwaveRing, toDispose);
+    Take(ref _demonicRuneRing, toDispose);
+    Take(ref _sumiInkBlot, toDispose);
+    Take(ref _calligraphyEnsoRing, toDispose);
+
+    Take(ref _seraphicRiftShader, toDispose);
+    Take(ref _silkSteelShader, toDispose);
+    Take(ref _sumiInkBleedShader, toDispose);
+
+    foreach (Effect? fx in _shaders.Values)
+    {
+        if (fx != null)
+            toDispose.Add(fx);
+    }
+
+    textures.Clear();
+    _shaders.Clear();
+    _slashBlood.Clear();
+    _swingTrailShader = null;
+    _pentagramTrueOrigin = null;
+    _silkSteelLoadFailed = false;
+    _sumiInkBleedChecked = false;
+
+    if (toDispose.Count == 0 || Main.dedServ)
+        return;
+
+    Main.QueueMainThreadAction(() =>
+    {
+        for (int i = 0; i < toDispose.Count; i++)
+        {
+            try
+            {
+                if (toDispose[i] is not GraphicsResource { IsDisposed: true })
+                    toDispose[i].Dispose();
+            }
+            catch
+            {
+                // Защита на случай, если GraphicsDevice уже освобождён при закрытии игры
+            }
+        }
+    });
+}
 
     internal static Color Surface(Color straight, float opacity) =>
         Color.FromNonPremultiplied(straight.R, straight.G, straight.B, straight.A) * Math.Clamp(opacity, 0f, 1f);
@@ -2298,4 +2230,677 @@ public static void DrawSeraphicStarburstAndRunes(
             Main.EntitySpriteDraw(shard, screenPos, null, EffectDrawing.Emission(brightScarlet, 0.58f * alpha), rot, origin, scale * new Vector2(0.85f, 0.52f), SpriteEffects.None, 0);
         }
     }
+    private static Texture2D CreateSumiInkBlotTexture(int size)
+{
+    var tex = new Texture2D(Main.instance.GraphicsDevice, size, size, false, SurfaceFormat.Color);
+    var data = new Color[size * size];
+    float half = size * 0.5f;
+
+    for (int y = 0; y < size; y++)
+    {
+        for (int x = 0; x < size; x++)
+        {
+            float dx = (x - half) / half;
+            float dy = (y - half) / half;
+            float dist = MathF.Sqrt(dx * dx + dy * dy);
+            float angle = MathF.Atan2(dy, dx);
+
+            // Многочастотная деформация контура (имитация неравномерного впитывания туши в волокна бумаги)
+            float wave =
+                0.14f * MathF.Sin(angle * 3f + 0.7f) +
+                0.09f * MathF.Cos(angle * 7f - 1.3f) +
+                0.06f * MathF.Sin(angle * 13f + 2.1f) +
+                0.035f * MathF.Cos(angle * 23f - 0.4f);
+
+            // Мелкозернистый бумажный шум на кромке
+            float grain = (MathF.Sin(x * 12.9898f + y * 78.233f) * 43758.5453f);
+            grain = (grain - MathF.Floor(grain) - 0.5f) * 0.055f;
+
+            float edge = 0.68f + wave + grain;
+
+            // Сателлитные микро-брызги вокруг основной кляксы
+            float splashAngle = MathF.Round(angle * 6f) / 6f;
+            float splashDist = 0.78f + 0.12f * MathF.Sin(splashAngle * 19f);
+            float splashAngularDiff = MathF.Abs(angle - splashAngle);
+            bool isSatellite = splashAngularDiff < 0.032f && MathF.Abs(dist - splashDist) < 0.028f;
+
+            if (dist <= edge || isSatellite)
+            {
+                // Резкий, плотный край (без мыльного градиента на пол-экрана)
+                float edgeFactor = isSatellite
+                    ? 0.85f
+                    : MathHelper.Clamp((edge - dist) / 0.055f, 0f, 1f);
+
+                // Кодируем в RGB: R = плотность ядра туши, G = багровая капиллярная кайма у самого края
+                float rim = isSatellite
+                    ? 0.9f
+                    : MathHelper.Clamp(1f - MathF.Abs(dist - (edge - 0.025f)) / 0.045f, 0f, 1f);
+
+                byte inkAlpha = (byte)(edgeFactor * 255f);
+                byte rimStrength = (byte)(rim * 255f);
+                data[y * size + x] = new Color(inkAlpha, rimStrength, inkAlpha, inkAlpha);
+            }
+            else
+            {
+                data[y * size + x] = Color.Transparent;
+            }
+        }
+    }
+
+    tex.SetData(data);
+    return tex;
+}
+
+private static Texture2D CreateCalligraphyEnsoTexture(int size)
+{
+    var tex = new Texture2D(Main.instance.GraphicsDevice, size, size, false, SurfaceFormat.Color);
+    var data = new Color[size * size];
+    float half = size * 0.5f;
+
+    for (int y = 0; y < size; y++)
+    {
+        for (int x = 0; x < size; x++)
+        {
+            float dx = (x - half) / half;
+            float dy = (y - half) / half;
+            float dist = MathF.Sqrt(dx * dx + dy * dy);
+            float angle = MathF.Atan2(dy, dx); // -Pi .. Pi
+
+            // Нажим кисти: толстый в начале мазка, истончается к концу
+            float strokeT = (angle + MathF.PI) / MathHelper.TwoPi;
+            float brushWidth = MathHelper.Lerp(0.052f, 0.014f, MathF.Pow(strokeT, 0.8f));
+            float wobble = 0.018f * MathF.Sin(angle * 5f + 0.9f) + 0.008f * MathF.Cos(angle * 11f);
+            float targetR = 0.88f + wobble;
+
+            float dRing = MathF.Abs(dist - targetR);
+            if (dRing < brushWidth)
+            {
+                // Щетинки сухой кисти (продольные полосы вдоль окружности)
+                float bristle = 0.65f + 0.35f * MathF.Sin((dist - targetR) * 260f + MathF.Sin(angle * 8f) * 3f);
+                float profile = 1f - (dRing / brushWidth);
+                float alpha = MathHelper.Clamp(profile * 1.4f * bristle, 0f, 1f);
+
+                byte a = (byte)(alpha * 255f);
+                data[y * size + x] = new Color(a, a, a, a);
+            }
+            else
+            {
+                data[y * size + x] = Color.Transparent;
+            }
+        }
+    }
+
+    tex.SetData(data);
+    return tex;
+}
+
+/// <summary>
+/// Рисует полноценную анимированную зону Sumi-e Ink Bleed с капиллярным растеканием
+/// через HLSL-шейдер SumiInkBleed.
+/// </summary>
+public static void DrawSumiInkBlot(
+    SpriteBatch sb,
+    Vector2 screenCenter,
+    float radiusPx,
+    float seed,
+    float spreadProgress,
+    float fadeAlpha)
+    {
+        Effect? shader = GetSumiInkBleedShader();
+        Texture2D pixel = TextureAssets.MagicPixel.Value;
+
+        // Размер квада с запасом под капиллярные языки туши
+        int quadSize = Math.Max(16, (int)(radiusPx * 2.55f));
+        Rectangle destRect = new(
+            (int)(screenCenter.X - quadSize * 0.5f),
+            (int)(screenCenter.Y - quadSize * 0.5f),
+            quadSize,
+            quadSize
+        );
+
+        if (shader != null)
+            {
+            bool playerInInk = false;
+            Vector2 playerUv = Vector2.Zero;
+            Vector2 playerDrag = CovenantVisualSystem.ActiveInkPlayerDrag;
+
+            Player lp = Main.LocalPlayer;
+            if (lp != null && lp.active && CovenantVisualSystem.TryGetActiveInkPool(out Vector2 poolWorldPos, out float poolWorldRadius))
+            {
+                playerInInk = Vector2.DistanceSquared(lp.MountedCenter, poolWorldPos) <= poolWorldRadius * poolWorldRadius;
+                // Размер квада в мире = poolWorldRadius * 2.55f, полуразмер = poolWorldRadius * 1.275f
+                float quadHalfWorld = Math.Max(16f, poolWorldRadius * 1.275f);
+                playerUv = (lp.MountedCenter - poolWorldPos) / quadHalfWorld;
+            }
+
+            shader.Parameters["uPlayerInside"]?.SetValue(playerInInk ? 1f : 0f);
+            shader.Parameters["uPlayerUv"]?.SetValue(playerUv);
+            shader.Parameters["uPlayerDrag"]?.SetValue(playerDrag);
+            shader.Parameters["uTime"]?.SetValue(Main.GlobalTimeWrappedHourly);
+            shader.Parameters["uSpread"]?.SetValue(MathHelper.Clamp(spreadProgress, 0.05f, 1f));
+            shader.Parameters["uFade"]?.SetValue(MathHelper.Clamp(fadeAlpha, 0f, 1f));
+            shader.Parameters["uSeed"]?.SetValue(seed);
+            shader.Parameters["uInkColor"]?.SetValue(new Vector3(0.035f, 0.008f, 0.018f));
+            shader.Parameters["uRimColor"]?.SetValue(new Vector3(0.78f, 0.06f, 0.16f));
+
+            // Переключаем SpriteBatch в режим шейдера с LinearClamp, затем возвращаем стандартный UI-батчинг
+            sb.End();
+            sb.Begin(
+                SpriteSortMode.Immediate,
+                BlendState.AlphaBlend,
+                SamplerState.LinearClamp,
+                DepthStencilState.None,
+                RasterizerState.CullNone,
+                shader,
+                Main.UIScaleMatrix
+            );
+
+            sb.Draw(pixel, destRect, Color.White);
+
+            sb.End();
+            sb.Begin(
+                SpriteSortMode.Deferred,
+                BlendState.AlphaBlend,
+                SamplerState.PointClamp,
+                DepthStencilState.None,
+                RasterizerState.CullNone,
+                null,
+                Main.UIScaleMatrix
+            );
+        }
+        else
+        {
+            // Мягкий фоллбэк до компиляции .xnb
+            Texture2D bloom = SoftBloomCircle;
+            sb.Draw(
+                bloom,
+                screenCenter,
+                null,
+                Surface(new Color(10, 2, 6), 0.78f * fadeAlpha),
+                0f,
+                bloom.Size() * 0.5f,
+                (radiusPx * 2.1f) / bloom.Width,
+                SpriteEffects.None,
+                0f
+            );
+        }
+    }
+    private static Effect? GetSumiInkBleedShader()
+    {
+        if (_sumiInkBleedShader != null && !_sumiInkBleedShader.IsDisposed)
+            return _sumiInkBleedShader;
+
+        if (_sumiInkBleedChecked)
+            return null;
+
+        _sumiInkBleedChecked = true;
+
+        try
+        {
+            const string fxbPath = "helluvia01/Content/Effects/SumiInkBleed.fxb";
+            if (ModContent.FileExists(fxbPath))
+            {
+                byte[] bytecode = ModContent.GetFileBytes(fxbPath);
+                _sumiInkBleedShader = new Effect(Main.graphics.GraphicsDevice, bytecode);
+            }
+        }
+        catch (Exception ex)
+        {
+            ModContent.GetInstance<helluvia01>().Logger.Warn($"Failed to load SumiInkBleed.fxb: {ex.Message}");
+        }
+
+        return _sumiInkBleedShader;
+    }
+    private static Texture2D CreateCursedHexSealTexture(int size)
+    {
+        var tex = new Texture2D(Main.instance.GraphicsDevice, size, size, false, SurfaceFormat.Color);
+        var data = new Color[size * size];
+        float half = size * 0.5f;
+        float aa = 2.0f / half; // Мягкое сглаживание кромки в 2 пикселя
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x - half) / half;
+                float dy = (y - half) / half;
+                float r = MathF.Sqrt(dx * dx + dy * dy);
+                if (r > 1f)
+                {
+                    data[y * size + x] = Color.Transparent;
+                    continue;
+                }
+
+                float angle = MathF.Atan2(dy, dx); // -Pi .. Pi
+                float normA = (angle + MathF.PI) / MathHelper.TwoPi; // 0 .. 1
+
+                float alpha = 0f;
+
+                // 1. Внешнее и внутреннее несущие кольца печати
+                float outerRing = 1f - MathHelper.Clamp((MathF.Abs(r - 0.80f) - 0.016f) / aa, 0f, 1f);
+                float innerRing = 1f - MathHelper.Clamp((MathF.Abs(r - 0.62f) - 0.013f) / aa, 0f, 1f);
+                alpha = Math.Max(alpha, Math.Max(outerRing, innerRing));
+
+                // 2. 12 острых терновых шипов, торчащих наружу из внешнего кольца (r: 0.80 -> 0.98)
+                float sector12 = (normA * 12f) % 1f;
+                float spikeProfile = 1f - MathF.Abs(sector12 - 0.5f) * 2f; // 0..1 треугольный зуб
+                float spikeMaxR = 0.80f + 0.18f * MathF.Pow(spikeProfile, 1.85f);
+                if (r >= 0.79f && r <= spikeMaxR)
+                {
+                    float edgeSoft = MathHelper.Clamp((spikeMaxR - r) / aa, 0f, 1f);
+                    alpha = Math.Max(alpha, edgeSoft);
+                }
+
+                // 3. Пояс перевёрнутых клиньев и шипов между кольцами (r: 0.62 .. 0.80)
+                if (r > 0.62f && r < 0.80f)
+                {
+                    float bandT = (r - 0.62f) / 0.18f; // 0 у внутреннего кольца, 1 у внешнего
+                    float sector24 = (normA * 24f) % 1f;
+                    float triWave = 1f - MathF.Abs(sector24 - 0.5f) * 2f;
+
+                    // Чередуем крупные клинья остриём внутрь и мелкие зубцы наружу
+                    int cellIdx = (int)MathF.Floor(normA * 24f);
+                    bool inwardWedge = (cellIdx % 2) == 0;
+                    float wedgeMask = inwardWedge
+                        ? (bandT - (1f - triWave * 0.92f))
+                        : ((1f - bandT) - (1f - triWave * 0.78f));
+
+                    if (wedgeMask > 0f)
+                    {
+                        float wedgeAlpha = MathHelper.Clamp(wedgeMask * 6f, 0f, 1f) * 0.88f;
+                        alpha = Math.Max(alpha, wedgeAlpha);
+                    }
+                }
+
+                byte a = (byte)(MathHelper.Clamp(alpha, 0f, 1f) * 255f);
+                data[y * size + x] = new Color(a, a, a, a);
+            }
+        }
+
+        tex.SetData(data);
+        return tex;
+    }
+    private static Effect? GetDemonicSealShader()
+{
+    if (_demonicSealShader != null && !_demonicSealShader.IsDisposed)
+        return _demonicSealShader;
+
+    if (_demonicSealShaderChecked)
+        return null;
+
+    _demonicSealShaderChecked = true;
+
+    try
+    {
+        const string fxbPath = "helluvia01/Content/Effects/DemonicRitualSeal.fxb";
+        if (ModContent.FileExists(fxbPath))
+            _demonicSealShader = new Effect(Main.graphics.GraphicsDevice, ModContent.GetFileBytes(fxbPath));
+    }
+    catch (Exception ex)
+    {
+        ModContent.GetInstance<helluvia01>().Logger.Warn($"Failed to load DemonicRitualSeal.fxb: {ex.Message}");
+    }
+
+    return _demonicSealShader;
+}
+
+private static Vector2? _pentagramTrueOrigin;
+
+private static Vector2 GetPentagramTrueOrigin(Texture2D tex)
+{
+    if (_pentagramTrueOrigin.HasValue)
+        return _pentagramTrueOrigin.Value;
+
+    Color[] pixels = new Color[tex.Width * tex.Height];
+    tex.GetData(pixels);
+
+    int minX = tex.Width, maxX = 0;
+    int minY = tex.Height, maxY = 0;
+
+    for (int y = 0; y < tex.Height; y++)
+    {
+        for (int x = 0; x < tex.Width; x++)
+        {
+            if (pixels[y * tex.Width + x].A > 24)
+            {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+    }
+
+    // Для правильной 5-конечной звезды (вершина строго вверх):
+    // общая высота H = R * (1 + cos(36°)) = R * 1.809017, а центр описанной окружности
+    // находится ровно на расстоянии R от верхней точки (minY).
+    float centerX = (minX + maxX) * 0.5f;
+    float radius = (maxY - minY) / 1.809017f;
+    float centerY = minY + radius;
+
+    _pentagramTrueOrigin = new Vector2(centerX, centerY);
+    return _pentagramTrueOrigin.Value;
+}
+
+    /// <summary>
+/// Рисует ритуальную демоническую печать на базе PNG + шейдера DemonicRitualSeal:
+/// полупрозрачный центр, пульсирующее вращение, выступающие острия звезды и бегущая запись рун по кругу.
+/// </summary>
+    /// <summary>
+/// Собирает трёхслойную демоническую печать:
+/// 1. Внешний гладкий круг с готическими символами (100% opacity, чёрная заливка с багровой каймой).
+/// 2. Внутренние алхимические символы (плавно проявляются от 0% до 10% opacity и обратно).
+/// 3. Пятиконечная звезда с выступающими за круг остриями (вращается в обратную сторону и пульсирует).
+/// </summary>
+public static void DrawDemonicHexSeal(
+    SpriteBatch sb,
+    Vector2 screenCenter,
+    float radiusPx,
+    float rotation,
+    float intensity,
+    Color primaryColor,
+    Color accentColor,
+    bool blackOuterRing = true,
+    bool includePentagram = false)
+    {
+        const string ringPath = "helluvia01/Content/Assets/Effects/DemonicSealOuterRing";
+        const string starPath = "helluvia01/Content/Assets/Effects/DemonicSealPentagram";
+        const string sigilsPath = "helluvia01/Content/Assets/Effects/DemonicSealSigils";
+
+        if (!ModContent.HasAsset(ringPath))
+            return;
+
+        Texture2D ringTex = ModContent.Request<Texture2D>(ringPath).Value;
+        Texture2D? starTex = includePentagram && ModContent.HasAsset(starPath)
+            ? ModContent.Request<Texture2D>(starPath).Value
+            : null;
+        Texture2D? sigilsTex = ModContent.HasAsset(sigilsPath)
+            ? ModContent.Request<Texture2D>(sigilsPath).Value
+            : null;
+
+        float time = Main.GlobalTimeWrappedHourly;
+
+        // 1. Внешний круг: ровно по radiusPx, 100% opacity (умноженная на общую проявку кольца intensity)
+        float ringScale = (radiusPx * 2.06f) / ringTex.Width;
+        float ringAlpha = MathHelper.Clamp(intensity, 0f, 1f);
+
+        // 2. Внутренние символы: плавная синусоида строго от 0% до 10% (0.00f .. 0.10f)
+        float sigilWave = 0.5f + 0.5f * MathF.Sin(time * 1.35f);
+        float sigilAlpha = (0.10f * sigilWave) * intensity;
+        float sigilScale = (radiusPx * 1.72f) / (sigilsTex?.Width ?? 512f);
+
+        Effect? shader = GetDemonicSealShader();
+        if (shader != null)
+        {
+            shader.Parameters["uTime"]?.SetValue(time);
+            shader.Parameters["uCrimsonColor"]?.SetValue(primaryColor.ToVector3());
+            shader.Parameters["uGoldColor"]?.SetValue(accentColor.ToVector3());
+
+            sb.End();
+            sb.Begin(
+                SpriteSortMode.Immediate,
+                BlendState.AlphaBlend,
+                SamplerState.LinearClamp,
+                DepthStencilState.None,
+                RasterizerState.CullNone,
+                shader,
+                Main.UIScaleMatrix
+            );
+
+            // Слой 1: Внутренние символы (0% -> 10% -> 0%)
+            if (sigilsTex != null && sigilAlpha > 0.002f)
+            {
+                shader.Parameters["uAlpha"]?.SetValue(sigilAlpha);
+                shader.Parameters["uBlackFill"]?.SetValue(0f);
+                shader.Parameters["uScribeSpeed"]?.SetValue(0f);
+                sb.Draw(sigilsTex, screenCenter, null, Color.White, rotation * 0.25f, sigilsTex.Size() * 0.5f, sigilScale, SpriteEffects.None, 0f);
+            }
+
+            // 2а. Собранная угольно-бордовая подложка без двоения
+                shader.Parameters["uAlpha"]?.SetValue(ringAlpha * 0.80f);
+                shader.Parameters["uBlackFill"]?.SetValue(blackOuterRing ? 1f : 0f);
+                shader.Parameters["uScribeSpeed"]?.SetValue(0.24f);
+                sb.Draw(ringTex, screenCenter, null, Color.White, rotation, ringTex.Size() * 0.5f, ringScale * 1.003f, SpriteEffects.None, 0f);
+
+                // 2б. Насыщенный бордово-алый слой поверх
+                shader.Parameters["uAlpha"]?.SetValue(ringAlpha * 0.68f);
+                shader.Parameters["uBlackFill"]?.SetValue(0f);
+                shader.Parameters["uScribeSpeed"]?.SetValue(0.24f);
+                sb.Draw(ringTex, screenCenter, null, Color.White, rotation, ringTex.Size() * 0.5f, ringScale, SpriteEffects.None, 0f);
+
+            // Слой 3 (опциональный): Звезда в противоход, если явно запрошена
+            if (starTex != null)
+            {
+                float starPulse = 1f + 0.032f * MathF.Sin(time * 3.6f);
+                Vector2 starOrigin = GetPentagramTrueOrigin(starTex);
+                float starScale = (radiusPx * 1.56f * starPulse) / starTex.Width;
+                float starRotation = -rotation * 0.42f;
+                float starAlpha = MathHelper.Clamp(intensity * (0.62f + 0.18f * MathF.Sin(time * 3.6f)), 0f, 1f);
+
+                shader.Parameters["uAlpha"]?.SetValue(starAlpha);
+                shader.Parameters["uBlackFill"]?.SetValue(0f);
+                shader.Parameters["uScribeSpeed"]?.SetValue(0f);
+                sb.Draw(starTex, screenCenter, null, Color.White, starRotation, starOrigin, starScale, SpriteEffects.None, 0f);
+            }
+
+            sb.End();
+            sb.Begin(
+                SpriteSortMode.Deferred,
+                BlendState.AlphaBlend,
+                SamplerState.PointClamp,
+                DepthStencilState.None,
+                RasterizerState.CullNone,
+                null,
+                Main.UIScaleMatrix
+            );
+        }
+        else
+        {
+            // Фоллбэк без шейдера
+            if (sigilsTex != null && sigilAlpha > 0.002f)
+                sb.Draw(sigilsTex, screenCenter, null, Emission(primaryColor, sigilAlpha), rotation * 0.25f, sigilsTex.Size() * 0.5f, sigilScale, SpriteEffects.None, 0f);
+
+            Color ringColor = blackOuterRing ? Surface(new Color(14, 4, 8), ringAlpha) : Emission(primaryColor, ringAlpha);
+            sb.Draw(ringTex, screenCenter, null, ringColor, rotation, ringTex.Size() * 0.5f, ringScale, SpriteEffects.None, 0f);
+
+            if (starTex != null)
+            {
+                float starPulse = 1f + 0.032f * MathF.Sin(time * 3.6f);
+                Vector2 starOrigin = GetPentagramTrueOrigin(starTex);
+                float starScale = (radiusPx * 1.56f * starPulse) / starTex.Width;
+                float starRotation = -rotation * 0.42f;
+                float starAlpha = MathHelper.Clamp(intensity * (0.62f + 0.18f * MathF.Sin(time * 3.6f)), 0f, 1f);
+                sb.Draw(starTex, screenCenter, null, Emission(primaryColor, starAlpha), starRotation, starOrigin, starScale, SpriteEffects.None, 0f);
+            }
+        }
+    }
+    public static void DrawBlackCrimsonStar(
+    SpriteBatch sb,
+    Vector2 screenCenter,
+    float rotation,
+    float mainLengthPx,
+    float crossLengthPx,
+    float thicknessPx,
+    float intensity,
+    Color outerGlowColor,
+    Color rimColor)
+{
+    Texture2D diamond = SoftSharpDiamond;
+    Texture2D bloom = SoftBloomCircle;
+    Vector2 diamondOrigin = diamond.Size() * 0.5f;
+    Vector2 bloomOrigin = bloom.Size() * 0.5f;
+    Color pitchBlack = new(10, 2, 4);
+
+    float crossAngle = rotation + MathHelper.PiOver2;
+    float crossThickness = thicknessPx * 0.82f;
+
+    // 1. Мягкий центральный glow
+    sb.Draw(bloom, screenCenter, null, Emission(outerGlowColor, 0.36f * intensity),
+        0f, bloomOrigin, (mainLengthPx * 0.85f) / bloom.Width, SpriteEffects.None, 0f);
+
+    // 2. Внешний багрово-алый ореол основного (радиального) луча
+    sb.Draw(diamond, screenCenter, null, Emission(rimColor, 0.85f * intensity),
+        rotation, diamondOrigin, new Vector2((mainLengthPx * 1.10f) / diamond.Width, (thicknessPx * 1.42f) / diamond.Height), SpriteEffects.None, 0f);
+
+    // 3. Внешний багрово-алый ореол поперечного "крыла" (вдоль обода)
+    sb.Draw(diamond, screenCenter, null, Emission(rimColor, 0.82f * intensity),
+        crossAngle, diamondOrigin, new Vector2((crossLengthPx * 1.12f) / diamond.Width, (crossThickness * 1.42f) / diamond.Height), SpriteEffects.None, 0f);
+
+    // 4. Глубоко-чёрное тело основного луча
+    sb.Draw(diamond, screenCenter, null, Surface(pitchBlack, 0.96f * intensity),
+        rotation, diamondOrigin, new Vector2(mainLengthPx / diamond.Width, thicknessPx / diamond.Height), SpriteEffects.None, 0f);
+
+    // 5. Глубоко-чёрное тело поперечного "крыла"
+    sb.Draw(diamond, screenCenter, null, Surface(pitchBlack, 0.95f * intensity),
+        crossAngle, diamondOrigin, new Vector2(crossLengthPx / diamond.Width, crossThickness / diamond.Height), SpriteEffects.None, 0f);
+}
+/// <summary>
+/// Рисует ангельское кольцо проверки реакции с секторной зоной попадания и серафическим крестом-указателем.
+/// Принимает экранные координаты screenCenter.
+/// </summary>
+public static void DrawAngelicSkillCheck(
+    SpriteBatch sb,
+    Vector2 screenCenter,
+    float progress,
+    float needleAngle,
+    float zoneAngle,
+    float zoneArcDegrees,
+    bool needleInZone)
+{
+    Texture2D bloom = SoftBloomCircle;
+    Texture2D diamond = SoftSharpDiamond;
+    Texture2D runeRing = SeraphicRuneRing;
+
+    Vector2 bloomOrigin = bloom.Size() * 0.5f;
+    Vector2 diamondOrigin = diamond.Size() * 0.5f;
+    Vector2 runeOrigin = runeRing.Size() * 0.5f;
+
+    float time = Main.GlobalTimeWrappedHourly;
+    float ringR = 68f;
+    float remain = 1f - MathHelper.Clamp(progress, 0f, 1f);
+
+    Color skyBlue = new(115, 235, 255);
+    Color brightCyan = new(195, 255, 255);
+    Color gold = new(255, 210, 75);
+    Color deepNavy = new(6, 14, 34);
+
+    // 1. Мягкий небесный ореол на фоне
+    sb.Draw(bloom, screenCenter, null, Emission(skyBlue, 0.24f),
+        0f, bloomOrigin, (ringR * 2.65f) / bloom.Width, SpriteEffects.None, 0f);
+
+    // 2. Вращающееся руническое кольцо (приглушённое, чтобы не перебивать зону успеха и стрелку)
+    float runeScale = (ringR * 2.26f) / runeRing.Width;
+    sb.Draw(runeRing, screenCenter, null, Surface(deepNavy, 0.78f),
+        time * 0.45f, runeOrigin, runeScale * 1.03f, SpriteEffects.None, 0f);
+    sb.Draw(runeRing, screenCenter, null, Emission(gold, 0.42f),
+        time * 0.45f, runeOrigin, runeScale, SpriteEffects.None, 0f);
+
+    // 3. Основной двойной обод трека + внутреннее кольцо таймера
+    DrawProceduralRing(sb, diamond, screenCenter, ringR, 5.2f, Surface(deepNavy, 0.92f), 56);
+    DrawProceduralRing(sb, diamond, screenCenter, ringR, 2.0f, Emission(gold, 0.65f), 56);
+    DrawProceduralRing(sb, diamond, screenCenter, ringR * MathHelper.Lerp(0.42f, 0.84f, remain), 1.6f,
+        Emission(Color.Lerp(new Color(255, 75, 85), skyBlue, remain), 0.72f), 40);
+
+    // 4. Дуга зоны попадания (защита: если переданы радианы <= 2π, не переводим повторно через ToRadians)
+    float totalArcRad = zoneArcDegrees <= MathHelper.TwoPi
+        ? Math.Max(0.18f, zoneArcDegrees)
+        : MathHelper.ToRadians(zoneArcDegrees);
+    float halfArc = totalArcRad * 0.5f;
+
+    Color zoneCoreCol = needleInZone
+        ? brightCyan
+        : Color.Lerp(skyBlue, gold, 0.35f);
+    float zonePulse = needleInZone ? 1.0f : (0.85f + 0.15f * MathF.Sin(time * 12f));
+
+    // Фоновое свечение за центром дуги
+    Vector2 zoneMidPos = screenCenter + zoneAngle.ToRotationVector2() * ringR;
+    sb.Draw(bloom, zoneMidPos, null, Emission(skyBlue, needleInZone ? 0.65f : 0.38f),
+        0f, bloomOrigin, 44f / bloom.Width, SpriteEffects.None, 0f);
+
+    const int arcSegs = 22;
+    for (int s = 0; s < arcSegs; s++)
+    {
+        float t1 = MathHelper.Lerp(-halfArc, halfArc, s / (float)arcSegs);
+        float t2 = MathHelper.Lerp(-halfArc, halfArc, (s + 1) / (float)arcSegs);
+        Vector2 p1 = screenCenter + (zoneAngle + t1).ToRotationVector2() * ringR;
+        Vector2 p2 = screenCenter + (zoneAngle + t2).ToRotationVector2() * ringR;
+
+        // Тёмная контрастная подложка под дугой
+        DrawProceduralSegment(sb, diamond, p1, p2, 13.5f, Surface(deepNavy, 0.96f));
+        // Широкий небесно-золотой ореол дуги
+        DrawProceduralSegment(sb, diamond, p1, p2, 8.8f, Emission(zoneCoreCol, 0.85f * zonePulse));
+        // Яркое белоснежное ядро дуги
+        DrawProceduralSegment(sb, diamond, p1, p2, 3.6f, Emission(Color.White, 0.95f * zonePulse));
+    }
+
+    // Яркие радиальные отсечки по краям зоны попадания (чтобы чётко видеть вход и выход)
+    for (int edge = -1; edge <= 1; edge += 2)
+    {
+        float edgeAngle = zoneAngle + halfArc * edge;
+        Vector2 edgeDir = edgeAngle.ToRotationVector2();
+        Vector2 innerPt = screenCenter + edgeDir * (ringR - 8f);
+        Vector2 outerPt = screenCenter + edgeDir * (ringR + 8f);
+        DrawProceduralSegment(sb, diamond, innerPt, outerPt, 4.5f, Surface(deepNavy, 0.95f));
+        DrawProceduralSegment(sb, diamond, innerPt, outerPt, 2.4f, Emission(brightCyan, 1.0f));
+    }
+
+    // 5. Серафический крест-указатель с длинным радиальным клинком
+    Vector2 needleDir = needleAngle.ToRotationVector2();
+    Vector2 needlePerp = new(-needleDir.Y, needleDir.X);
+    Vector2 crossCenter = screenCenter + needleDir * ringR;
+
+    Color crossGlow = needleInZone ? brightCyan : new Color(255, 225, 110);
+    float innerTail = needleInZone ? 22f : 18f;
+    float outerTip = needleInZone ? 16f : 13f;
+    float crossSpan = needleInZone ? 26f : 22f;
+    float thick = needleInZone ? 10.5f : 8.5f;
+
+    // Вспышка за указателем
+    sb.Draw(bloom, crossCenter, null, Emission(crossGlow, needleInZone ? 0.78f : 0.48f),
+        0f, bloomOrigin, 46f / bloom.Width, SpriteEffects.None, 0f);
+
+    Vector2 radialStart = crossCenter - needleDir * innerTail;
+    Vector2 radialEnd = crossCenter + needleDir * outerTip;
+    Vector2 perpStart = crossCenter - needlePerp * (crossSpan * 0.5f);
+    Vector2 perpEnd = crossCenter + needlePerp * (crossSpan * 0.5f);
+
+    // Контрастная тёмная обводка креста
+    DrawProceduralSegment(sb, diamond, radialStart - needleDir * 2f, radialEnd + needleDir * 2f,
+        thick * 1.48f, Surface(deepNavy, 0.98f));
+    DrawProceduralSegment(sb, diamond, perpStart - needlePerp * 2f, perpEnd + needlePerp * 2f,
+        thick * 1.25f, Surface(deepNavy, 0.98f));
+
+    // Яркое тело креста
+    DrawProceduralSegment(sb, diamond, radialStart, radialEnd,
+        thick, Emission(crossGlow, 1.0f));
+    DrawProceduralSegment(sb, diamond, perpStart, perpEnd,
+        thick * 0.82f, Emission(crossGlow, 0.96f));
+
+    // Белоснежное ядро креста
+    DrawProceduralSegment(sb, diamond, crossCenter - needleDir * (innerTail * 0.75f), crossCenter + needleDir * (outerTip * 0.75f),
+        thick * 0.40f, Color.White);
+    DrawProceduralSegment(sb, diamond, crossCenter - needlePerp * (crossSpan * 0.36f), crossCenter + needlePerp * (crossSpan * 0.36f),
+        thick * 0.32f, Color.White);
+}
+
+private static void DrawProceduralSegment(SpriteBatch sb, Texture2D diamond, Vector2 start, Vector2 end, float thickness, Color color)
+{
+    Vector2 diff = end - start;
+    float len = diff.Length();
+    if (len <= 0.1f)
+        return;
+
+    sb.Draw(diamond, (start + end) * 0.5f, null, color, diff.ToRotation(),
+        diamond.Size() * 0.5f, new Vector2(len / diamond.Width, thickness / diamond.Height), SpriteEffects.None, 0f);
+}
+
+private static void DrawProceduralRing(SpriteBatch sb, Texture2D diamond, Vector2 center, float radius, float thickness, Color color, int segments)
+{
+    for (int i = 0; i < segments; i++)
+    {
+        float a1 = MathHelper.TwoPi * i / segments;
+        float a2 = MathHelper.TwoPi * (i + 1) / segments;
+        DrawProceduralSegment(sb, diamond, center + a1.ToRotationVector2() * radius, center + a2.ToRotationVector2() * radius, thickness, color);
+    }
+}
 }

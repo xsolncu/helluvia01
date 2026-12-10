@@ -12,6 +12,7 @@ using Terraria.GameContent;
 using Terraria.Graphics.CameraModifiers;
 using Terraria.ID;
 using Terraria.ModLoader;
+using helluvia01.Content.Graphics;
 
 namespace helluvia01.Content.Projectiles;
 
@@ -583,7 +584,7 @@ public sealed class LonginusSpearHoldout : ModProjectile
                 else if (_currentStage == 3)
                 {
                     SoundEngine.PlaySound(Stage3AwakenSound, Projectile.Center);
-                    LonginusCinematicSystem.TriggerFisheye(Projectile.Center, strength: 1.05f);
+                    ScreenPostProcessSystem.TriggerFisheye(Projectile.Center, strength: 1.05f, radius: 1.05f, decay: 0.055f);
                     if (player.whoAmI == Main.myPlayer)
                     {
                         Main.instance.CameraModifiers.Add(new PunchCameraModifier(
@@ -599,8 +600,16 @@ public sealed class LonginusSpearHoldout : ModProjectile
 
         if (_currentStage == 3)
         {
-            LonginusCinematicSystem.RequestEclipse(1.0f);
-            LonginusCinematicSystem.RequestSpearWarp(Projectile.Center, 1.0f);
+            ScreenPostProcessSystem.RequestDesaturate(1.0f, rise: 0.16f, fall: 0.05f);
+            ScreenPostProcessSystem.RequestFocusWarp(
+                worldCenter: Projectile.Center,
+                strength: 1.0f,
+                powerScale: 0.15f,
+                maxRadius: 0.34f,
+                chroma: 0f,
+                rise: 0.25f,
+                fall: 0.14f
+            );
 
             if (!_orbitalSpearsSpawned && player.whoAmI == Main.myPlayer)
             {

@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
+using ReLogic.Graphics;
 using Terraria;
 
 namespace helluvia01.Content.UI;
@@ -65,5 +66,8 @@ public sealed record TooltipProfile(
     string? QuoteMarker = "«",
     bool ShowTitleLightning = false,
     Color? LightningCoreColor = null,
-    IReadOnlyList<TooltipEntry>? Entries = null
+    IReadOnlyList<TooltipEntry>? Entries = null,
+    // Новые поля для ультимативных Diabolical-карточек:
+    bool IsDiabolicalCard = false,
+    DynamicSpriteFont? CustomTitleFont = null
 );

@@ -1,6 +1,6 @@
 #nullable enable
 using System;
-using helluvia01.Content.Mechanics;
+using helluvia01.Content.Graphics;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
@@ -230,8 +230,8 @@ public sealed class ParticleSystem : ModSystem
         if (Main.dedServ)
             return;
 
-        // Во время затмения/варпа частицы рисуются в LonginusCinematicSystem поверх ч/б фильтра
-        if (LonginusCinematicSystem.IsPostProcessingActive)
+        // Когда ScreenPostProcessSystem активен, он сам рисует ParticleSystem.DrawAll(sb) поверх ч/б и искажений мира
+        if (ScreenPostProcessSystem.IsPostProcessingActive)
             return;
 
         SpriteBatch sb = Main.spriteBatch;

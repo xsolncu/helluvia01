@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using helluvia01.Content.Graphics;
 using helluvia01.Content.Particles;
 using helluvia01.Content.Projectiles;
 using Microsoft.Xna.Framework;
@@ -121,7 +122,21 @@ public sealed class LonginusPlayer : ModPlayer
         if (_latchedChargeStage == 3)
             Player.endurance += 0.50f;
     }
+    public override void PostUpdate()
+    {
+        if (Main.dedServ || Main.myPlayer != Player.whoAmI || _latchedChargeStage <= 0)
+            return;
 
+        if (_latchedChargeStage == 2)
+        {
+            ScreenPostProcessSystem.RequestBlindspot(0.24f);
+        }
+        else if (_latchedChargeStage >= 3)
+        {
+            float dangerRatio = MathHelper.Clamp(_stage3HoldTicks / (float)Stage3OverchargeMaxTicks, 0f, 1f);
+            ScreenPostProcessSystem.RequestBlindspot(0.38f + 0.34f * dangerRatio);
+        }
+    }
     public override void PostUpdateRunSpeeds()
     {
         if (_latchedChargeStage == 2)
@@ -165,10 +180,10 @@ public sealed class LonginusPlayer : ModPlayer
                 p.Kill();
         }
 
-        if (!Main.dedServ)
+        if (!Main.dedServ && Main.myPlayer == Player.whoAmI)
         {
-            LonginusCinematicSystem.TriggerImpactFrame(Player.Center, 4);
-            LonginusCinematicSystem.TriggerFisheye(Player.Center, 1.15f);
+            ScreenPostProcessSystem.TriggerImpactFrame(Player.Center, ticks: 4, withDesaturate: true);
+            ScreenPostProcessSystem.TriggerFisheye(Player.Center, strength: 1.15f, radius: 1.05f, decay: 0.055f);
 
             ParticleSystem.SpawnBurst(ParticlePresets.CrimsonNeedle, Player.Center, count: 44, minSpeed: 8f, maxSpeed: 26f, minScale: 1.0f, maxScale: 1.6f);
             ParticleSystem.SpawnBurst(ParticlePresets.CrimsonStar, Player.Center, count: 14, minSpeed: 4f, maxSpeed: 14f, minScale: 1.0f, maxScale: 1.6f);
@@ -203,8 +218,8 @@ public sealed class LonginusPlayer : ModPlayer
             : Math.Max(260, (int)(Player.statLifeMax2 * (0.42f + stage * 0.14f)));
 
         string reasonText = isOverchargeRupture
-            ? $"{Player.name} был разорван перегрузкой Копья Лонгина."
-            : $"{Player.name} не удержал нестабильное Копьё Лонгина.";
+            ? $"{Player.name} was torn apart by Longinus' overcharge."
+            : $"{Player.name} failed to contain the unstable Spear of Longinus.";
 
         if (isOverchargeRupture || Player.statLife <= selfDamage)
         {

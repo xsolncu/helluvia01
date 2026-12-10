@@ -1,4 +1,5 @@
 using System;
+using helluvia01.Content.Graphics;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.Audio;
@@ -138,8 +139,22 @@ public sealed class MeleeComboPlayer : ModPlayer
                 awakenHits--;
         }
 
+        var heldProfile = MeleeWeaponProfile.For(Player.HeldItem.type);
+        if (!Main.dedServ && Main.myPlayer == Player.whoAmI && heldProfile != null)
+        {
+            ScreenDistortionProfile activeDistortion = heldProfile.HeldDistortion;
+            if (IsAwakened && heldProfile.Awakening is { AwakenedDistortion.IsEmpty: false } awakenDist)
+            {
+                ScreenDistortionProfile awakenProfile = awakenDist.AwakenedDistortion;
+                activeDistortion = ScreenDistortionProfile.Max(in activeDistortion, in awakenProfile);
+            }
+
+            if (!activeDistortion.IsEmpty)
+                activeDistortion.SubmitTo(Player.MountedCenter);
+        }
+
         // Обновление буфера позиций для трейла игрока
-        var cfg = MeleeWeaponProfile.For(Player.HeldItem.type)?.Awakening;
+        var cfg = heldProfile?.Awakening;
         int maxShadows = (IsAwakened && cfg != null) ? Math.Clamp(cfg.PlayerAfterimageCount, 0, shadowPositions.Length) : 0;
 
         if (maxShadows > 0 && Player.velocity.LengthSquared() > 1.2f)

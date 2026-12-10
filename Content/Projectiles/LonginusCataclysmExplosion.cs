@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using helluvia01.Content.Graphics;
 using helluvia01.Content.Items.Weapons.Melee;
 using helluvia01.Content.Mechanics;
 using helluvia01.Content.Particles;
@@ -16,11 +17,13 @@ namespace helluvia01.Content.Projectiles;
 public sealed class LonginusCataclysmExplosion : ModProjectile
 {
     public override string Texture => LonginusCrimsonSpear.AssetPath;
+
     private static readonly SoundStyle SingularityCollapseSound = new("helluvia01/Content/Assets/LonginusCrimsonSpear/SingularityCollapseSound")
     {
         Volume = 1.0f,
         PitchVariance = 0.05f
     };
+
     private static readonly SoundStyle SingularityHum = new("helluvia01/Content/Assets/LonginusCrimsonSpear/SingularityHum")
     {
         Volume = 0.8f,
@@ -34,7 +37,6 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
     private const float Stage1Radius = 210f;
     private const float Stage2Radius = 420f;
     private const float Stage3Radius = 960f;
-    
 
     private int ChargeStage => Math.Clamp((int)Projectile.ai[0], 1, 3);
     private bool SkipImplosion => Projectile.ai[1] > 0.5f;
@@ -107,8 +109,11 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
 
         int age = TotalLifetime - Projectile.timeLeft;
 
+        // 1. Запросы в единый движок пост-процессинга ScreenPostProcessSystem
         if (ChargeStage == 3)
-            LonginusCinematicSystem.RequestEclipse(1.0f);
+        {
+            ScreenPostProcessSystem.RequestDesaturate(1.0f, rise: 0.16f, fall: 0.05f);
+        }
 
         if (ChargeStage >= 2)
         {
@@ -121,9 +126,19 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
                 ? (1.1f + 0.85f * (age / (float)ImplosionEndTick))
                 : MathF.Pow(1f - blastProgress, 0.5f) * 3.2f) * stageMult;
 
-            LonginusCinematicSystem.RequestSpaceDistortion(Projectile.Center, warpStrength);
+            ScreenPostProcessSystem.ConfigureCoreSingularityWarp(threshold: 0.85f, powerScale: 0.65f, maxRadius: 0.167f);
+            ScreenPostProcessSystem.RequestWorldSpaceWarp(
+                worldCenter: Projectile.Center,
+                strength: warpStrength,
+                powerScale: 0.30f,
+                maxRadius: 1.32f,
+                chroma: 0f,
+                rise: 0.48f,
+                fall: 0.035f
+            );
         }
 
+        // 2. Фаза схлопывания (Implosion) vs Фаза взрыва (Detonation)
         if (age < ImplosionEndTick)
         {
             if (!Main.dedServ)
@@ -144,6 +159,7 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
                         lifetimeOverride: Math.Max(6, ImplosionEndTick - age + 2)
                     );
                 }
+
                 SpawnEpicenter200Particles(isDetonationBurst: false);
                 Lighting.AddLight(Projectile.Center, new Vector3(1.2f, 0.1f, 0.2f) * (0.5f + 0.3f * ChargeStage));
             }
@@ -192,6 +208,7 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
                             lifetimeOverride: 18
                         );
                     }
+
                     SpawnEpicenter200Particles(isDetonationBurst: false);
                 }
 
@@ -200,6 +217,7 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
             }
         }
 
+        // 3. Однократный триггер детонации в момент окончания имплозии
         if (!_burstTriggered && age >= ImplosionEndTick)
         {
             _burstTriggered = true;
@@ -276,13 +294,19 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
             SoundEngine.PlaySound(SoundID.Item107 with { Pitch = -0.35f, Volume = 0.9f }, Projectile.Center);
 
             if (ChargeStage >= 2)
-                LonginusCinematicSystem.TriggerImpactFrame(Projectile.Center, ChargeStage == 3 ? 4 : 2);
+            {
+                ScreenPostProcessSystem.TriggerImpactFrame(
+                    epicenter: Projectile.Center,
+                    ticks: ChargeStage == 3 ? 4 : 2,
+                    withDesaturate: true
+                );
+            }
 
             int crackCount = ChargeStage == 3 ? 8 : 3;
             for (int c = 0; c < crackCount; c++)
             {
                 Vector2 pos = Projectile.Center + Main.rand.NextVector2Circular(BlastRadius * 0.35f, BlastRadius * 0.35f);
-                LonginusCinematicSystem.AddScorchCrack(pos, 1.1f + 0.35f * ChargeStage, 320);
+                ScreenPostProcessSystem.AddScorchCrack(pos, 1.1f + 0.35f * ChargeStage, 320);
             }
 
             // Плотный выброс в радиусе 200 px вокруг эпицентра + сверхбыстрые иглы разлёта
@@ -409,29 +433,6 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
                         ai2: 1.55f
                     );
                 }
-                if (!Main.dedServ)
-                {
-                    // ... звуки, TriggerImpactFrame, AddScorchCrack, тряска камеры ...
-
-                    ParticleSystemStyle hyperNeedle = ParticlePresets.CrimsonNeedle with
-                    {
-                        Drag = 0.85f,
-                        StretchBySpeed = 6.5f,
-                        Lifetime = 26,
-                        CoreColor = Color.White
-                    };
-
-                    ParticleSystem.SpawnBurst(
-                        hyperNeedle,
-                        Projectile.Center,
-                        count: ChargeStage == 3 ? 46 : (ChargeStage == 2 ? 22 : 10),
-                        minSpeed: 26f,
-                        maxSpeed: 56f,
-                        minScale: 0.85f,
-                        maxScale: 1.4f
-                    );
-                }
-                
             }
         }
     }
@@ -442,19 +443,10 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
             return false;
 
         int age = TotalLifetime - Projectile.timeLeft;
-        float phase;
+        float phase = age < ImplosionEndTick
+            ? 0.5f * (age / (float)ImplosionEndTick)
+            : 0.5f + 0.5f * Math.Clamp((age - ImplosionEndTick) / (float)Math.Max(1, TotalLifetime - ImplosionEndTick), 0f, 1f);
 
-        if (age < ImplosionEndTick)
-        {
-            phase = 0.5f * (age / (float)ImplosionEndTick);
-        }
-        else
-        {
-            float blastT = (age - ImplosionEndTick) / (float)Math.Max(1, TotalLifetime - ImplosionEndTick);
-            phase = 0.5f + 0.5f * Math.Clamp(blastT, 0f, 1f);
-        }
-
-        // Вызов общего метода из EffectDrawing
         EffectDrawing.DrawUniverseCollapse(
             worldCenter: Projectile.Center,
             diameterPx: BlastRadius * 4.2f,
@@ -507,7 +499,6 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
                 SpriteEffects.None, 0f
             );
 
-            // Последние 6 тиков до взрыва: резкое сжатие в сверхъяркую белую точку
             int ticksToBlast = ImplosionEndTick - age;
             if (ticksToBlast <= 6)
             {
@@ -554,7 +545,6 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
                 );
             }
 
-            // Острые пространственные разрезы «трескающейся реальности» поверх колец
             if (postBlastAge <= 28)
             {
                 float shatterProgress = postBlastAge / 28f;
@@ -724,6 +714,7 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
             }
         }
     }
+
     private void SpawnEpicenter200Particles(bool isDetonationBurst)
     {
         if (Main.dedServ)
@@ -754,7 +745,6 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
 
         if (isDetonationBurst)
         {
-            // Мощный насыщенный выброс внутри круга 200 px при самой детонации
             int total = 56 * ChargeStage;
             for (int i = 0; i < total; i++)
             {
@@ -764,7 +754,6 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
                 Vector2 pos = Projectile.Center + radial * r;
                 Vector2 tangent = new(-radial.Y, radial.X);
 
-                // Смесь радиального разлёта и вращения вокруг эпицентра
                 Vector2 vel = radial * Main.rand.NextFloat(6f, 18f) + tangent * Main.rand.NextFloat(5f, 14f);
 
                 ParticleSystemStyle style = (i % 4) switch
@@ -784,7 +773,6 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
                 );
             }
 
-            // 3 концентрических микрокольца в эпицентре
             for (int k = 0; k < 3; k++)
             {
                 Vector2 jitter = Main.rand.NextVector2Circular(35f, 35f);
@@ -799,7 +787,6 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
         }
         else
         {
-            // Непрерывная циркуляция внутри 200 px во время сжатия и сразу после взрыва
             int perTick = 3 * ChargeStage;
             for (int i = 0; i < perTick; i++)
             {
@@ -809,7 +796,6 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
                 Vector2 tangent = new(-radial.Y, radial.X);
                 Vector2 pos = Projectile.Center + radial * r;
 
-                // Закручивание по спирали с подтягиванием к центру
                 Vector2 swirlVel = tangent * Main.rand.NextFloat(10f, 22f) - radial * Main.rand.NextFloat(3f, 8f);
 
                 ParticleSystemStyle style = (i % 3) switch

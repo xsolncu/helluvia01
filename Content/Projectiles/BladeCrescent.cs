@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using helluvia01.Content.Effects;
 using helluvia01.Content.Mechanics;
+using helluvia01.Content.Mechanics.Perks;
 using helluvia01.Content.Particles;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -41,6 +42,8 @@ public sealed class BladeCrescent : ModProjectile
     private readonly List<ContourDust> _contourDust = new(64);
 
     private int Lifetime => Math.Max(1, Shot?.Lifetime ?? 84);
+    private float EffectiveArcScale =>
+        Math.Max(0f, Shot?.ArcScale ?? 1f) * DiabolicalChaosGlobalProjectile.GetFriendlyScaleMultiplier(Projectile);
     private bool started;
     private const int TrailSamples = 24;
     private bool bloomed;

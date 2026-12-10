@@ -9,6 +9,7 @@ using helluvia01.Content.Particles;
 using helluvia01.Content.Projectiles;
 using Terraria.Audio;
 using System.Collections.Generic;
+using helluvia01.Content.Graphics;
 
 namespace helluvia01.Content.Items;
 
@@ -53,6 +54,10 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
         Scale = 1.1f,
         BladeGlowTexture = Art + "CrimsonAvengerGlow",
         BladeGlowStyle = EffectDrawing.GlowPresets.CrimsonBlade,
+        HeldDistortion = new ScreenDistortionProfile(
+            Desaturate: 0.16f,
+            BlindspotIntensity: 0.20f
+        ),
         // Arcs = new BladeArc[]
         // {
         //     // Широкий тёмно-бордовый фоновый шлейф с небольшим отставанием
@@ -96,7 +101,12 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
             AwakenSound: SoundID.Item74 with { Pitch = -0.35f, Volume = 0.75f },
             PlayerAfterimageCount: 15,
             PlayerAfterimageColor: new Color(180, 15, 35),
-            PlayerAfterimageOpacity: 0.48f
+            PlayerAfterimageOpacity: 0.48f,
+            AwakenedDistortion: new ScreenDistortionProfile(
+                Desaturate: 0.44f,
+                FocusWarp: 0.24f,
+                BlindspotIntensity: 0.36f
+            )
         ),
 
         SwingDust = new(
@@ -199,7 +209,14 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
         WindupGlow: true,
         WindupColor: new Color(220, 18, 42),
         HitstopTicks: 9,
-        HitstopShake: 5.8f
+        HitstopShake: 5.8f,
+        SwingDistortion: new ScreenDistortionProfile(
+                Desaturate: 0.36f,
+                FocusWarp: 0.32f,
+                BlindspotIntensity: 0.28f
+            ),
+            ImpactFrameTicks: 0,
+            HitFisheyeStrength: 0.36f
         ),
 
         // Включает поддержку ПКМ в CustomMeleeWeapon

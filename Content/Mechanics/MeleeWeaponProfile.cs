@@ -9,6 +9,7 @@ using helluvia01.Content.Items;
 using helluvia01.Content.Particles;
 using static helluvia01.Content.Mechanics.MeleeStroke;
 using helluvia01.Content.UI;
+using helluvia01.Content.Graphics;
 
 namespace helluvia01.Content.Mechanics;
 
@@ -62,9 +63,9 @@ public sealed record MeleeWeaponProfile
 
     public EffectDrawing.GlowStyleProfile? BladeGlowStyle { get; init; }       // Свечение самого клинка в руках
     public EffectDrawing.GlowStyleProfile? SpecialGlowStyle { get; init; }     // Свечение рывков, взрывов, разломов
-    
-    
     public string? BladeGlowTexture { get; init; } // Текстура свечения лезвия и граней (того же размера, что и спрайт оружия)
+    public ScreenDistortionProfile HeldDistortion { get; init; } = ScreenDistortionProfile.None; // Визуальная плата при удержании
+    
 
     internal static MeleeWeaponProfile? For(int type) => type >= Terraria.ID.ItemID.Count && type < ItemLoader.ItemCount
         ? (ItemLoader.GetItem(type) as CustomMeleeWeapon)?.Profile : null;
@@ -79,7 +80,8 @@ public sealed record AwakeningProfile(
     SoundStyle? AwakenSound = null,      // Звук в момент полного пробуждения
     int PlayerAfterimageCount = 9,       // Кол-во призрачных копий игрока при пробуждении (0 = выкл)
     Color? PlayerAfterimageColor = null, // Оттенок копий игрока
-    float PlayerAfterimageOpacity = 0.45f
+    float PlayerAfterimageOpacity = 0.45f,
+    ScreenDistortionProfile AwakenedDistortion = default // Усиление визуальной платы при пробуждении
 );
 public sealed record HeavySwingProfile(
     int AfterimageCount = 4,             // Количество призрачных силуэтов топора на пике скорости (0 = выкл)
@@ -89,7 +91,10 @@ public sealed record HeavySwingProfile(
     bool WindupGlow = true,              // Наливание клинка алым свечением при замахе
     Color? WindupColor = null,
     int HitstopTicks = 3,                // Заморозка клинка на N тиков при попадании в моба (0 = выкл)
-    float HitstopShake = 2.6f            // Микро-тряска камеры при попадании самим топором
+    float HitstopShake = 2.6f,            // Микро-тряска камеры при попадании самим топором
+    ScreenDistortionProfile SwingDistortion = default,
+    int ImpactFrameTicks = 0,
+    float HitFisheyeStrength = 0f
 );
 
 
