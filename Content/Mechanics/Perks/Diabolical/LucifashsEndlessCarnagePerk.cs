@@ -12,7 +12,7 @@ namespace helluvia01.Content.Mechanics.Perks
             SpawnRateMultiplier: 4.0f,
             MaxSpawnsCap: 68,
             DisableSpawnBoostDuringBoss: true,
-            HostileAreaScaleMultiplier: 2.0f,
+            HostileAreaScaleMultiplier: 2.5f,
             HostileRegularProjectileScaleMultiplier: 1.45f,
             ExtraHostileProjectile: true,
             ExtraProjectileSpreadRadians: 0.21f

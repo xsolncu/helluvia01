@@ -19,7 +19,8 @@ namespace helluvia01.Content.Graphics
         float WorldWarp = 0f,
         float FocusWarp = 0f,
         float Fisheye = 0f,
-        float BlindspotIntensity = 0f)
+        float BlindspotIntensity = 0f,
+        float EdgeDepth = 0f)
     {
         public static readonly ScreenDistortionProfile None = default;
 
@@ -28,7 +29,8 @@ namespace helluvia01.Content.Graphics
             WorldWarp <= 0.001f &&
             FocusWarp <= 0.001f &&
             Fisheye <= 0.001f &&
-            BlindspotIntensity <= 0.001f;
+            BlindspotIntensity <= 0.001f &&
+            EdgeDepth <= 0.001f;
 
         public static ScreenDistortionProfile Max(in ScreenDistortionProfile a, in ScreenDistortionProfile b) =>
             new(
@@ -36,7 +38,8 @@ namespace helluvia01.Content.Graphics
                 Math.Max(a.WorldWarp, b.WorldWarp),
                 Math.Max(a.FocusWarp, b.FocusWarp),
                 Math.Max(a.Fisheye, b.Fisheye),
-                Math.Max(a.BlindspotIntensity, b.BlindspotIntensity)
+                Math.Max(a.BlindspotIntensity, b.BlindspotIntensity),
+                Math.Max(a.EdgeDepth, b.EdgeDepth)
             );
 
         public ScreenDistortionProfile Scale(float t)
@@ -47,7 +50,8 @@ namespace helluvia01.Content.Graphics
                 WorldWarp * k,
                 FocusWarp * k,
                 Fisheye * k,
-                BlindspotIntensity * k
+                BlindspotIntensity * k,
+                EdgeDepth * k
             );
         }
 
@@ -64,6 +68,9 @@ namespace helluvia01.Content.Graphics
 
             if (Fisheye > 0.004f)
                 ScreenPostProcessSystem.TriggerFisheye(focusWorldPos, Fisheye, radius: 1.0f, decay: 0.12f);
+
+            if (EdgeDepth > 0.004f)
+                ScreenPostProcessSystem.TriggerEdgeDepth(focusWorldPos, EdgeDepth, radius: 1.30f, decay: 0.14f);
 
             if (BlindspotIntensity > 0.001f)
                 ScreenPostProcessSystem.RequestBlindspot(BlindspotIntensity);
@@ -136,16 +143,30 @@ namespace helluvia01.Content.Graphics
         private static float _coreWarpPowerScale = 0.65f;
         private static float _coreWarpMaxRadius = 0.167f;
 
-        // 5. Радиальная линза (Fisheye)
+        // 5. Радиальная линза из центра (FisheyeWarp.fxb)
         private static float _fisheyeIntensity;
         private static Vector2 _fisheyeWorldCenter;
         private static float _fisheyeRadius = 1.05f;
         private static float _fisheyeDecay = 0.055f;
 
+        // 5b. Туннельное растяжение краёв экрана с чистым центром (EdgeDepthWarp.fxb)
+        private static float _edgeDepthIntensity;
+        private static Vector2 _edgeDepthWorldCenter;
+        private static float _edgeDepthRadius = 1.30f;
+        private static float _edgeDepthDecay = 0.14f;
+
         // 6. Impact-кадры инверсии
         private static int _impactFrameTicks;
         private static Vector2 _impactEpicenter;
         private static bool _impactRequestedDesaturate;
+
+        // Мягкая вспышка экрана с плавным нарастанием и экспоненциальным затуханием
+        private static Color _softFlashColor = new(255, 45, 70);
+        private static float _softFlashPeakAlpha;
+        private static int _softFlashElapsed;
+        private static int _softFlashFadeInTicks = 2;
+        private static int _softFlashFadeOutTicks = 22;
+        private static Vector2? _softFlashWorldCenter;
 
         // 7. Визуальная плата (затемнение периферии / слепая зона)
         private static float _blindspotTarget;
@@ -165,6 +186,7 @@ namespace helluvia01.Content.Graphics
         public static float WorldWarpIntensity => _worldWarpIntensity;
         public static float FocusWarpIntensity => _focusWarpIntensity;
         public static float FisheyeIntensity => _fisheyeIntensity;
+        public static float EdgeDepthIntensity => _edgeDepthIntensity;
         public static float BlindspotIntensity => _blindspotIntensity;
         public static int ImpactFrameTicks => _impactFrameTicks;
         public static Vector2 ImpactEpicenter => _impactEpicenter;
@@ -174,6 +196,7 @@ namespace helluvia01.Content.Graphics
             _worldWarpIntensity > 0.01f ||
             _focusWarpIntensity > 0.01f ||
             _fisheyeIntensity > 0.005f ||
+            _edgeDepthIntensity > 0.004f ||
             _blindspotIntensity > 0.01f ||
             HasActiveScenePass();
 
@@ -242,6 +265,45 @@ namespace helluvia01.Content.Graphics
             }
         }
 
+        /// Запускает мягкую вспышку экрана с плавным нарастанием и экспоненциальным затуханием.
+        public static void RequestSoftScreenFlash(
+            Color color,
+            float peakAlpha = 0.38f,
+            int fadeInTicks = 3,
+            int fadeOutTicks = 26,
+            Vector2? worldCenter = null)
+        {
+            float currentEnv = GetSoftFlashEnvelope();
+            float currentAlpha = _softFlashPeakAlpha * currentEnv;
+            if (peakAlpha < currentAlpha)
+                return;
+
+            _softFlashColor = color;
+            _softFlashPeakAlpha = Math.Clamp(peakAlpha, 0f, 0.85f);
+            _softFlashFadeInTicks = Math.Max(1, fadeInTicks);
+            _softFlashFadeOutTicks = Math.Max(2, fadeOutTicks);
+            _softFlashElapsed = 0;
+            _softFlashWorldCenter = worldCenter;
+        }
+
+        private static float GetSoftFlashEnvelope()
+        {
+            if (_softFlashPeakAlpha <= 0.001f)
+                return 0f;
+
+            if (_softFlashElapsed < _softFlashFadeInTicks)
+            {
+                float tIn = _softFlashElapsed / (float)_softFlashFadeInTicks;
+                return MathHelper.SmoothStep(0f, 1f, tIn);
+            }
+
+            float tOut = (_softFlashElapsed - _softFlashFadeInTicks) / (float)_softFlashFadeOutTicks;
+            if (tOut >= 1f)
+                return 0f;
+
+            return MathF.Pow(1f - tOut, 2.4f);
+        }
+
         public static void ConfigureCoreSingularityWarp(float threshold = 0.85f, float powerScale = 0.65f, float maxRadius = 0.167f)
         {
             _coreWarpThreshold = threshold;
@@ -257,6 +319,17 @@ namespace helluvia01.Content.Graphics
                 _fisheyeIntensity = strength;
                 _fisheyeRadius = radius;
                 _fisheyeDecay = decay;
+            }
+        }
+
+        public static void TriggerEdgeDepth(Vector2 worldCenter, float strength = 1.0f, float radius = 1.30f, float decay = 0.14f)
+        {
+            if (strength >= _edgeDepthIntensity)
+            {
+                _edgeDepthWorldCenter = worldCenter;
+                _edgeDepthIntensity = strength;
+                _edgeDepthRadius = radius;
+                _edgeDepthDecay = decay;
             }
         }
 
@@ -314,7 +387,6 @@ namespace helluvia01.Content.Graphics
         {
             if (!Main.dedServ)
             {
-                // Гарантирует, что FilterManager.CanCapture() == true и EndCapture вызывается всегда
                 Filters.Scene.OnPostDraw += NoOpPostDraw;
                 On_FilterManager.EndCapture += CapturePostProcessing;
                 On_Main.DrawBackground += DrawBackgroundPasses;
@@ -346,6 +418,7 @@ namespace helluvia01.Content.Graphics
             _focusWarpTarget = 0f;
             _focusWarpIntensity = 0f;
             _fisheyeIntensity = 0f;
+            _edgeDepthIntensity = 0f;
             _impactFrameTicks = 0;
             _impactRequestedDesaturate = false;
             _blindspotTarget = 0f;
@@ -370,6 +443,20 @@ namespace helluvia01.Content.Graphics
                 _fisheyeIntensity = MathHelper.Lerp(_fisheyeIntensity, 0f, _fisheyeDecay);
                 if (_fisheyeIntensity < 0.004f)
                     _fisheyeIntensity = 0f;
+            }
+
+            if (_edgeDepthIntensity > 0.001f)
+            {
+                _edgeDepthIntensity = MathHelper.Lerp(_edgeDepthIntensity, 0f, _edgeDepthDecay);
+                if (_edgeDepthIntensity < 0.004f)
+                    _edgeDepthIntensity = 0f;
+            }
+
+            if (_softFlashPeakAlpha > 0.001f)
+            {
+                _softFlashElapsed++;
+                if (_softFlashElapsed >= _softFlashFadeInTicks + _softFlashFadeOutTicks)
+                    _softFlashPeakAlpha = 0f;
             }
 
             _desaturateIntensity = MathHelper.Lerp(
@@ -483,7 +570,6 @@ namespace helluvia01.Content.Graphics
             if (Main.dedServ)
                 return;
 
-            // Если пост-процессинг выключен, догорающие трещины рисуются в обычном слое тайлов
             if (!IsPostProcessingActive && Cracks.Count > 0)
                 DrawScorchCracksWithTransform(Main.spriteBatch, Main.GameViewMatrix.TransformationMatrix);
         }
@@ -565,15 +651,12 @@ namespace helluvia01.Content.Graphics
                     ScenePasses[i].DrawColoredOverWorld(sb, targetTransform, screenOffset, worldCanvas.Width, worldCanvas.Height);
             }
 
-            // Поверхностные разломы ScorchCrack поверх ч/б мира
             if (Cracks.Count > 0)
                 DrawScorchCracksWithTransform(sb, targetTransform);
 
-            // Общие impact-кадры (когда вызваны любым оружием/перком вне сцены Лонгина)
             if (_impactFrameTicks > 0 && !HasActiveScenePass())
                 DrawGenericImpactOverlay(sb, targetTransform, worldCanvas.Width, worldCanvas.Height);
 
-            // Частицы ParticleSystem поверх скрученного мира и вспышек
             sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
                 DepthStencilState.None, RasterizerState.CullNone, null, targetTransform);
             ParticleSystem.DrawAll(sb);
@@ -592,7 +675,7 @@ namespace helluvia01.Content.Graphics
             RenderTarget2D outputTarget = coreWarped ? coreWarpBuffer : worldCanvas;
             RenderTarget2D fisheyeBuffer = outputTarget == screenTarget1 ? screenTarget2 : screenTarget1;
 
-            // 5. Радиальная линза (FisheyeWarp.fxb)
+            // 5. Радиальная линза из центра (FisheyeWarp.fxb)
             if (_fisheyeIntensity > 0.004f && EffectDrawing.ApplyFisheyePass(
                 source: outputTarget,
                 destination: fisheyeBuffer,
@@ -603,11 +686,61 @@ namespace helluvia01.Content.Graphics
                 outputTarget = fisheyeBuffer;
             }
 
+            // 5b. Туннельное растяжение краёв экрана с чистым центром (EdgeDepthWarp.fxb)
+            RenderTarget2D edgeDepthBuffer = outputTarget == screenTarget1 ? screenTarget2 : screenTarget1;
+            if (_edgeDepthIntensity > 0.004f && EffectDrawing.ApplyEdgeDepthPass(
+                source: outputTarget,
+                destination: edgeDepthBuffer,
+                worldCenter: _edgeDepthWorldCenter,
+                strength: _edgeDepthIntensity,
+                radius: _edgeDepthRadius))
+            {
+                outputTarget = edgeDepthBuffer;
+            }
+
             // 6. Визуальная плата (затемнение периферии как ограничение обзора)
             if (_blindspotIntensity > 0.01f)
             {
                 gd.SetRenderTarget(outputTarget);
                 DrawBlindspotVignette(sb, screenOffset);
+            }
+
+            float flashEnv = GetSoftFlashEnvelope();
+            if (flashEnv > 0.001f)
+            {
+                float alpha = _softFlashPeakAlpha * flashEnv;
+                Texture2D pixel = TextureAssets.MagicPixel.Value;
+                Texture2D bloom = EffectDrawing.SoftBloomCircle;
+
+                sb.Begin(
+                    SpriteSortMode.Deferred,
+                    BlendState.AlphaBlend,
+                    SamplerState.LinearClamp,
+                    DepthStencilState.None,
+                    RasterizerState.CullNone
+                );
+
+                sb.Draw(
+                    pixel,
+                    new Rectangle(0, 0, Main.screenWidth, Main.screenHeight),
+                    EffectDrawing.Emission(_softFlashColor, alpha * 0.65f)
+                );
+
+                Vector2 screenCenter = new(Main.screenWidth * 0.5f, Main.screenHeight * 0.5f);
+                float maxDim = Math.Max(Main.screenWidth, Main.screenHeight) * 1.15f;
+                sb.Draw(
+                    bloom,
+                    screenCenter,
+                    null,
+                    EffectDrawing.Emission(_softFlashColor, alpha * 0.75f),
+                    0f,
+                    bloom.Size() * 0.5f,
+                    maxDim / bloom.Width,
+                    SpriteEffects.None,
+                    0f
+                );
+
+                sb.End();
             }
 
             // 7. Финальный вывод на экран

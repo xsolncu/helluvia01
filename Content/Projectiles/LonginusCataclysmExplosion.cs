@@ -3,6 +3,7 @@ using System;
 using helluvia01.Content.Graphics;
 using helluvia01.Content.Items.Weapons.Melee;
 using helluvia01.Content.Mechanics;
+using helluvia01.Content.Mechanics.Perks;
 using helluvia01.Content.Particles;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -43,12 +44,14 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
     private int ImplosionEndTick => SkipImplosion ? 0 : (ChargeStage == 3 ? 12 : 8);
     private int TotalLifetime => (ChargeStage == 3 ? 52 : (ChargeStage == 2 ? 34 : 20)) + ImplosionEndTick;
 
-    private float BlastRadius => ChargeStage switch
+    private float ScaleMult => DiabolicalChaosGlobalProjectile.GetFriendlyScaleMultiplier(Projectile);
+
+    private float BlastRadius => (ChargeStage switch
     {
         3 => Stage3Radius,
         2 => Stage2Radius,
         _ => Stage1Radius
-    };
+    }) * ScaleMult;
 
     private bool _burstTriggered;
 
@@ -120,6 +123,20 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
             float blastProgress = age < ImplosionEndTick
                 ? 0f
                 : (age - ImplosionEndTick) / (float)Math.Max(1, TotalLifetime - ImplosionEndTick);
+                // 1. Резкий 2–4 тиковый инверт-удар в момент схлопывания
+                ScreenPostProcessSystem.TriggerImpactFrame(
+                    epicenter: Projectile.Center,
+                    ticks: ChargeStage == 3 ? 4 : 2,
+                    withDesaturate: true
+                );
+
+                // 2. Мягкое багровое послесвечение, которое плавно тает после импакт-фрейма
+                ScreenPostProcessSystem.RequestSoftScreenFlash(
+                    color: new Color(235, 22, 48),
+                    peakAlpha: ChargeStage == 3 ? 0.36f : 0.20f,
+                    fadeInTicks: 3,
+                    fadeOutTicks: ChargeStage == 3 ? 28 : 16
+                );
 
             float stageMult = ChargeStage == 2 ? 0.24f : 1.0f;
             float warpStrength = (age < ImplosionEndTick
@@ -398,7 +415,7 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
                 for (int r = 0; r < 8; r++)
                 {
                     float rAngle = (MathHelper.TwoPi * r / 8f) + Main.rand.NextFloat(-0.15f, 0.15f);
-                    Vector2 riftPos = Projectile.Center + rAngle.ToRotationVector2() * Main.rand.NextFloat(260f, 440f);
+                    Vector2 riftPos = Projectile.Center + rAngle.ToRotationVector2() * Main.rand.NextFloat(260f, 440f) * ScaleMult;
 
                     Projectile.NewProjectile(
                         Projectile.GetSource_FromThis(),
@@ -415,7 +432,7 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
 
                 for (int s = 0; s < 7; s++)
                 {
-                    float offsetX = Main.rand.NextFloat(-520f, 520f);
+                    float offsetX = Main.rand.NextFloat(-520f, 520f) * ScaleMult;
                     Vector2 passPoint = Projectile.Center + new Vector2(offsetX, 0f);
                     Vector2 skyFrom = LonginusSpearHoldout.GetOffscreenSkyOrigin(passPoint.X, 110f);
                     Vector2 groundHit = LonginusSpearHoldout.FindTileImpactPoint(skyFrom, passPoint);
@@ -593,7 +610,7 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
 
         for (int ring = 0; ring < 2; ring++)
         {
-            float baseRadius = (ring == 0 ? 115f : 165f) * (0.65f + 0.25f * ChargeStage) * (1f - blastT * 0.45f);
+            float baseRadius = (ring == 0 ? 115f : 165f) * ScaleMult * (0.65f + 0.25f * ChargeStage) * (1f - blastT * 0.45f);
             int segments = ring == 0 ? 22 : 28;
             float spinOffset = (ring == 0 ? 1f : -1.35f) * age * 0.28f;
 
@@ -660,7 +677,7 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
         Vector2 origin = diamond.Size() * 0.5f;
         const int arms = 6;
         const int steps = 10;
-        float maxSwirlR = (280f + 130f * ChargeStage) * (1f - blastT * 0.25f);
+        float maxSwirlR = (280f + 130f * ChargeStage) * ScaleMult * (1f - blastT * 0.25f);
         float baseSpin = age * 0.24f;
 
         for (int a = 0; a < arms; a++)

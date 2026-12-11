@@ -3,6 +3,7 @@ using System;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.DataStructures;
+using Terraria.ID;
 using Terraria.ModLoader;
 
 namespace helluvia01.Content.Mechanics.Perks;
@@ -27,6 +28,10 @@ public sealed class DiabolicalChaosGlobalProjectile : GlobalProjectile
 
         if (projectile.friendly && !projectile.hostile)
         {
+            // Оружие в руках игрока (взмахи мечей, копья, хлысты, йо-йо) уже масштабируется через PlayerWeaponScaleMultiplier
+            if (IsHeldWeaponProjectile(projectile))
+                return;
+
             if (Math.Abs(cfg.PlayerProjectileScaleMultiplier - 1f) > 0.01f)
             {
                 _friendlyScaleMult = cfg.PlayerProjectileScaleMultiplier;
@@ -80,9 +85,8 @@ public sealed class DiabolicalChaosGlobalProjectile : GlobalProjectile
         if (_friendlyScaleMult <= 1.01f || !projectile.friendly || projectile.hostile)
             return;
 
-        // Если ModProjectile.AI() перезаписал Projectile.scale (например, снова поставил 1f),
-        // возвращаем множитель от перка без повторного экспоненциального роста
-        if (projectile.scale < _lastKnownScale * 0.75f)
+        // Если ModProjectile.AI() жёстко перезаписал Projectile.scale обратно в 1.0f, возвращаем множитель
+        if (Math.Abs(projectile.scale - 1f) < 0.01f && _lastKnownScale > 1.2f)
             projectile.scale *= _friendlyScaleMult;
 
         _lastKnownScale = projectile.scale;
@@ -93,8 +97,6 @@ public sealed class DiabolicalChaosGlobalProjectile : GlobalProjectile
         if (_friendlyScaleMult <= 1.01f || !projectile.friendly || projectile.hostile)
             return;
 
-        // Если модовый снаряд использует кастомный хитбокс фиксированного размера (не Resize),
-        // расширяем итоговый прямоугольник попадания от его центра
         int targetW = Math.Max(hitbox.Width, (int)MathF.Round(hitbox.Width * _friendlyScaleMult));
         int targetH = Math.Max(hitbox.Height, (int)MathF.Round(hitbox.Height * _friendlyScaleMult));
         if (targetW > hitbox.Width || targetH > hitbox.Height)
@@ -102,6 +104,38 @@ public sealed class DiabolicalChaosGlobalProjectile : GlobalProjectile
             Point c = hitbox.Center;
             hitbox = new Rectangle(c.X - targetW / 2, c.Y - targetH / 2, targetW, targetH);
         }
+    }
+
+    private static bool IsHeldWeaponProjectile(Projectile proj)
+    {
+        if (proj.owner >= 0 && proj.owner < Main.maxPlayers && Main.player[proj.owner].active)
+        {
+            if (Main.player[proj.owner].heldProj == proj.whoAmI)
+                return true;
+        }
+
+        if (proj.aiStyle is ProjAIStyleID.HeldProjectile
+            or ProjAIStyleID.Spear
+            or ProjAIStyleID.ShortSword
+            or ProjAIStyleID.Whip
+            or ProjAIStyleID.Yoyo)
+        {
+            return true;
+        }
+
+        // Защита для кастомных прожектайлов взмаха/оружия в руках (которые не ставят player.heldProj)
+        if (proj.ModProjectile != null)
+        {
+            string typeName = proj.ModProjectile.GetType().Name;
+            if (typeName.Contains("Swing", StringComparison.OrdinalIgnoreCase)
+                || typeName.Contains("Held", StringComparison.OrdinalIgnoreCase)
+                || typeName.Contains("Spear", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void ApplyScaleAndHitbox(Projectile proj, float mult)
@@ -143,10 +177,13 @@ public sealed class DiabolicalChaosGlobalProjectile : GlobalProjectile
         }
         return best;
     }
+
+    /// <summary>
     /// Возвращает множитель размера дружественного снаряда от активного Diabolical-пакта игрока (1f если не активен).
+    /// </summary>
     public static float GetFriendlyScaleMultiplier(Projectile proj)
     {
-        if (!proj.friendly || proj.hostile)
+        if (!proj.friendly || proj.hostile || IsHeldWeaponProjectile(proj))
             return 1f;
 
         if (proj.owner >= 0 && proj.owner < Main.maxPlayers && Main.player[proj.owner].active

@@ -166,13 +166,14 @@ public static class CustomTooltipRenderer
         const float padBottom = 14f;
         float minLineH = font.LineSpacing * 0.86f;
 
-        _layoutCache.Clear();
-        float maxWidth = cfg.ShowDivider ? cfg.DividerWidth : 220f;
+       _layoutCache.Clear();
+        float maxAllowedInnerW = Math.Max(260f, Math.Min(540f, Main.screenWidth - 96f));
+        float maxWidth = cfg.ShowDivider ? Math.Min(cfg.DividerWidth, maxAllowedInnerW) : 220f;
         float cursorOffsetY = 0f;
         bool seenFirstAbility = false;
         bool inQuoteBlock = false;
 
-        // ЕДИНЫЙ ПРОХОД ЗАМЕРА И РАСКЛАДКИ
+        // ЕДИНЫЙ ПРОХОД ЗАМЕРА И РАСКЛАДКИ С АВТОПЕРЕНОСОМ ШИРОКИХ СТРОК
         for (int i = 0; i < lines.Count; i++)
         {
             TooltipLine line = lines[i];
@@ -225,39 +226,51 @@ public static class CustomTooltipRenderer
             };
 
             Color baseColor = line.OverrideColor ?? (role == LineRole.ItemName ? cfg.PrimaryColor : Color.White);
-            TextSnippet[] snippets = ChatManager.ParseMessage(line.Text, baseColor).ToArray();
-            ChatManager.ConvertNormalSnippets(snippets);
-
             DynamicSpriteFont measureFont = (role == LineRole.ItemName && cfg.CustomTitleFont != null)
                 ? cfg.CustomTitleFont
                 : font;
 
-            Vector2 size;
             if (role == LineRole.ItemName && cfg.CustomTitleFont != null)
             {
-                // Считаем точную ширину посимвольной отрисовки + запас на 8-стороннюю обводку
-                float exactW = 0f;
+                TextSnippet[] titleSnippets = ChatManager.ParseMessage(line.Text, baseColor).ToArray();
+                ChatManager.ConvertNormalSnippets(titleSnippets);
+                float exactW = 8f;
                 for (int c = 0; c < line.Text.Length; c++)
                     exactW += measureFont.MeasureString(line.Text[c].ToString()).X;
-                exactW += 8f; // 4px слева и 4px справа на красную обводку/свечение
-                size = new Vector2(exactW, measureFont.LineSpacing);
+
+                float lineHeight = Math.Max(measureFont.LineSpacing, measureFont.LineSpacing * 0.9f);
+                if (exactW + indentX > maxWidth)
+                    maxWidth = Math.Min(maxAllowedInnerW, exactW + indentX);
+
+                _layoutCache.Add(new LayoutLine(line, role, titleSnippets, indentX, cursorOffsetY, lineHeight, baseColor));
+                cursorOffsetY += lineHeight + 2f;
+                continue;
             }
-            else
+
+            // Переносим длинные строки по лимиту maxAllowedInnerW, чтобы тултип никогда не вылезал за экран
+            int wrapWidth = Math.Max(160, (int)(maxAllowedInnerW - indentX));
+            string[] wrapped = Utils.WordwrapString(line.Text, measureFont, wrapWidth, 12, out int lineAmount);
+
+            for (int w = 0; w <= lineAmount && w < wrapped.Length; w++)
             {
-                size = ChatManager.GetStringSize(measureFont, snippets, Vector2.One);
+                if (string.IsNullOrEmpty(wrapped[w]))
+                    continue;
+
+                float currentIndent = (role == LineRole.Bullet && w > 0) ? BulletContIndent : indentX;
+                TextSnippet[] snippets = ChatManager.ParseMessage(wrapped[w], baseColor).ToArray();
+                ChatManager.ConvertNormalSnippets(snippets);
+
+                Vector2 size = ChatManager.GetStringSize(measureFont, snippets, Vector2.One);
+                float lineHeight = Math.Max(size.Y, minLineH);
+                float totalLineW = size.X + currentIndent;
+
+                if (totalLineW > maxWidth)
+                    maxWidth = Math.Min(maxAllowedInnerW, totalLineW);
+
+                _layoutCache.Add(new LayoutLine(line, role, snippets, currentIndent, cursorOffsetY, lineHeight, baseColor));
+                cursorOffsetY += lineHeight + 2f;
             }
-
-            float lineHeight = Math.Max(size.Y, role == LineRole.ItemName ? measureFont.LineSpacing * 0.9f : minLineH);
-            float totalLineW = size.X + indentX;
-
-            if (totalLineW > maxWidth)
-                maxWidth = totalLineW;
-
-            _layoutCache.Add(new LayoutLine(line, role, snippets, indentX, cursorOffsetY, lineHeight, baseColor));
-            cursorOffsetY += lineHeight + 2f;
         }
-
-        _activeCardInnerWidth = maxWidth;
         float boxW = maxWidth + padX * 2f;
         float boxH = cursorOffsetY + padTop + padBottom;
 

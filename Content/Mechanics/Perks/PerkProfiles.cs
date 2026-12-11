@@ -16,6 +16,15 @@ namespace helluvia01.Content.Mechanics.Perks
         bool ExtraHostileProjectile = true,
         float ExtraProjectileSpreadRadians = 0.21f
     );
+    public sealed record DiabolicalMirrorProfile(
+        float FriendlyReflectionDamageMult,
+        float FriendlyHomingStrength,
+        float BossAndAffixBonusDamageMult,
+        bool MirrorHostileProjectiles,
+        float HostileMirrorDamageMult,
+        float WarpStrengthPerHit,
+        float HostileMirrorChance,
+        float FriendlyVelocityMult);
 
     /// <summary>
     /// Настраиваемые параметры Angelic-пакта (предсмертный стазис и скилл-чек).

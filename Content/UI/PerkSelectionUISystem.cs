@@ -39,6 +39,7 @@ public sealed class PerkSelectionUISystem : ModSystem
 
     private bool _codexOpen;
     private bool _onlyOwned;
+    private bool _waitMouseReleaseBeforePick;
     private CodexRarityFilter _rarityFilter = CodexRarityFilter.All;
     private int _scrollRowOffset;
     private readonly List<PerkDefinition> _sortedBuffer = new(32);
@@ -96,6 +97,7 @@ public sealed class PerkSelectionUISystem : ModSystem
         else
         {
             _openAnim = 0f;
+            _waitMouseReleaseBeforePick = true;
             Array.Clear(_hoverAnim, 0, _hoverAnim.Length);
         }
     }
@@ -613,6 +615,11 @@ public sealed class PerkSelectionUISystem : ModSystem
 
         _openAnim = MathHelper.Lerp(_openAnim, 1f, 0.16f);
 
+        if (_waitMouseReleaseBeforePick && !Main.mouseLeft)
+            _waitMouseReleaseBeforePick = false;
+
+        bool canConfirmChoice = !_waitMouseReleaseBeforePick && _openAnim >= 0.65f;
+
         Texture2D pixel = TextureAssets.MagicPixel.Value;
         sb.Draw(
             pixel,
@@ -622,24 +629,42 @@ public sealed class PerkSelectionUISystem : ModSystem
 
         int totalWidth = count * CardWidth + (count - 1) * CardGap;
         int startX = (Main.screenWidth - totalWidth) / 2;
-        int baseY = (Main.screenHeight - CardHeight) / 2 + 16;
+        int baseY = (Main.screenHeight - CardHeight) / 2 + 24;
 
-        DrawSelectionHeader(sb, Main.screenWidth * 0.5f, baseY - 46f, _openAnim);
+        // 1. Предварительно считаем профили и высоту всех карт, чтобы найти самую высокую верхнюю границу
+        TooltipProfile[] profiles = new TooltipProfile[count];
+        int[] dynamicHeights = new int[count];
+        int[] cardTops = new int[count];
+        int minCardTopY = baseY;
+
+        for (int i = 0; i < count; i++)
+        {
+            PerkDefinition perk = choices[i];
+            int currentStacks = perkPlayer.GetStacks(perk.Name);
+            profiles[i] = perk.BuildTooltipProfile(currentStacks, CardWidth - 36f);
+            dynamicHeights[i] = CustomTooltipRenderer.MeasureCardHeight(perk.DisplayName, profiles[i], CardWidth, CardHeight);
+
+            int yAdjust = (dynamicHeights[i] - CardHeight) / 2;
+            int topY = Math.Max(68, baseY - yAdjust); // Оставляем минимум 68 px сверху для заголовка
+            cardTops[i] = topY;
+
+            if (topY < minCardTopY)
+                minCardTopY = topY;
+        }
 
         Point mouse = Main.MouseScreen.ToPoint();
         ScreenDistortionProfile previewDistortion = ScreenDistortionProfile.None;
 
-     for (int i = 0; i < count; i++)
+        // 2. Рисуем карточки
+        for (int i = 0; i < count; i++)
         {
             PerkDefinition perk = choices[i];
             int currentStacks = perkPlayer.GetStacks(perk.Name);
             int cardX = startX + i * (CardWidth + CardGap);
+            int dynamicH = dynamicHeights[i];
+            int topY = cardTops[i];
 
-            TooltipProfile profile = perk.BuildTooltipProfile(currentStacks, CardWidth - 36f);
-            int dynamicH = CustomTooltipRenderer.MeasureCardHeight(perk.DisplayName, profile, CardWidth, CardHeight);
-            int yAdjust = (dynamicH - CardHeight) / 2;
-
-            Rectangle hitRect = new(cardX, baseY - yAdjust, CardWidth, dynamicH);
+            Rectangle hitRect = new(cardX, topY, CardWidth, dynamicH);
 
             bool hovered = hitRect.Contains(mouse);
             if (hovered)
@@ -655,12 +680,12 @@ public sealed class PerkSelectionUISystem : ModSystem
             float hoverVal = i < _hoverAnim.Length ? _hoverAnim[i] : 0f;
 
             int slideOffset = (int)((1f - _openAnim) * 28f - hoverVal * 10f);
-            Rectangle drawRect = new(cardX, baseY - yAdjust + slideOffset, CardWidth, dynamicH);
+            Rectangle drawRect = new(cardX, topY + slideOffset, CardWidth, dynamicH);
 
             CustomTooltipRenderer.DrawCustomCard(
                 bounds: drawRect,
                 title: perk.DisplayName,
-                cfg: profile,
+                cfg: profiles[i],
                 hoverGlow: hoverVal
             );
 
@@ -671,11 +696,22 @@ public sealed class PerkSelectionUISystem : ModSystem
                 previewDistortion = ScreenDistortionProfile.Max(in previewDistortion, in scaled);
             }
 
-            if (hovered && Main.mouseLeft && Main.mouseLeftRelease)
+            if (canConfirmChoice && hovered && Main.mouseLeft && Main.mouseLeftRelease)
             {
                 if (perkPlayer.ConfirmChoice(i))
                 {
                     SoundEngine.PlaySound(SoundID.Item74 with { Pitch = -0.25f, Volume = 0.85f }, player.Center);
+
+                    // Мягкая вспышка экрана в цвет редкости принятого пакта
+                    (Color flashColor, float peakAlpha, int fadeOut) = GetRarityFlashStyle(perk.Rarity);
+                    ScreenPostProcessSystem.RequestSoftScreenFlash(
+                        color: flashColor,
+                        peakAlpha: peakAlpha,
+                        fadeInTicks: 3,
+                        fadeOutTicks: fadeOut,
+                        worldCenter: player.Center
+                    );
+
                     Array.Clear(_hoverAnim, 0, _hoverAnim.Length);
                     _openAnim = 0f;
                     return;
@@ -683,15 +719,25 @@ public sealed class PerkSelectionUISystem : ModSystem
             }
         }
 
+        // 3. Рисуем заголовок строго над самой высокой карточкой и поверх слоя карт
+        float headerY = Math.Max(26f, minCardTopY - 38f);
+        DrawSelectionHeader(sb, Main.screenWidth * 0.5f, headerY, _openAnim);
+
         if (!previewDistortion.IsEmpty)
         {
             previewDistortion.SubmitTo(player.MountedCenter);
         }
     }
-
     // =========================================================================
     // ВСПОМОГАТЕЛЬНАЯ ОТРИСОВКА СИГИЛОВ, КНОПОК И ЗАГОЛОВКОВ
     // =========================================================================
+    private static (Color color, float peakAlpha, int fadeOutTicks) GetRarityFlashStyle(PerkRarity rarity) => rarity switch
+    {
+        PerkRarity.Ascendant => (new Color(255, 205, 75), 0.34f, 24),
+        PerkRarity.Cataclysmic => (new Color(245, 32, 62), 0.42f, 28),
+        PerkRarity.Diabolical => (new Color(220, 14, 42), 0.48f, 34),
+        _ => (new Color(205, 35, 58), 0.28f, 20) // Profane и базовые
+    };
     private static void DrawPerkSigilIcon(SpriteBatch sb, Rectangle rect, PerkDefinition perk, int stacks, bool owned, bool hovered)
     {
         Texture2D pixel = TextureAssets.MagicPixel.Value;

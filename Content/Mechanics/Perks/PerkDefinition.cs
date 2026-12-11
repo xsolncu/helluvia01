@@ -265,6 +265,7 @@ namespace helluvia01.Content.Mechanics.Perks
 
         // Состояние для Diabolical и Angelic механик
         public DiabolicalChaosProfile? ActiveDiabolicalProfile { get; set; }
+        public DiabolicalMirrorProfile? ActiveMirrorProfile { get; set; }
         public readonly SkillCheckWheel LastChanceWheel = new();
         public int LastChanceCooldownTicks { get; set; }
         public int LastChanceCooldownMaxTicks { get; set; } = 18000;
@@ -360,7 +361,6 @@ namespace helluvia01.Content.Mechanics.Perks
 
             if (granted && !Main.dedServ && Main.myPlayer == Player.whoAmI)
             {
-                ScreenPostProcessSystem.TriggerImpactFrame(Player.MountedCenter, ticks: 3, withDesaturate: true);
                 ScreenPostProcessSystem.TriggerFisheye(Player.MountedCenter, strength: 0.45f, radius: 0.85f, decay: 0.14f);
             }
 
@@ -375,6 +375,7 @@ namespace helluvia01.Content.Mechanics.Perks
             BloodShieldHp = 0;
             BloodShieldCooldown = 0;
             ActiveDiabolicalProfile = null;
+            ActiveMirrorProfile = null;
             LastChanceWheel.Cancel();
             LastChanceCooldownTicks = 0;
         }
@@ -382,6 +383,7 @@ namespace helluvia01.Content.Mechanics.Perks
         public override void ResetEffects()
         {
             ActiveDiabolicalProfile = null;
+            ActiveMirrorProfile = null;
 
             foreach (var pair in _stacks)
             {
@@ -527,7 +529,10 @@ namespace helluvia01.Content.Mechanics.Perks
             _hitCounters.Clear();
             BloodShieldHp = 0;
             BloodShieldCooldown = 0;
+            
             ActiveDiabolicalProfile = null;
+            ActiveMirrorProfile = null;
+
             LastChanceWheel.Cancel();
             LastChanceCooldownTicks = 0;
 

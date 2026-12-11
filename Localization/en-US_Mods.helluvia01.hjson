@@ -302,6 +302,7 @@ Keybinds: {
 	ToggleSpelunkerVision.DisplayName: Toggle Spelunker Vision (Sacred Omen)
 	ToggleHunterVision.DisplayName: Toggle Hunter Vision (Sacred Omen)
 	"Deadeye Gun Spin (Taunt).DisplayName": Deadeye  Gun  Spin ( Taunt)
+	VeilJudasTwin.DisplayName: Veil Judas Twin
 }
 
 Projectiles: {
@@ -343,6 +344,13 @@ Projectiles: {
 	WaterfowlBladeDance.DisplayName: Waterfowl Blade Dance
 	BlasphemousCyclone.DisplayName: Blasphemous Cyclone
 	EventHorizonOrbiter.DisplayName: Event Horizon Orbiter
+	CinderVeilBurstProj.DisplayName: Cinder Veil Burst Proj
+	XaephMirrorRiftProj.DisplayName: Xaeph Mirror Rift Proj
+	OccultShockwaveProj.DisplayName: Occult Shockwave Proj
+	OccultCadenceSlashProj.DisplayName: Occult Cadence Slash Proj
+	HemorrhagicRuptureProj.DisplayName: Hemorrhagic Rupture Proj
+	FalseProphetRetributionProj.DisplayName: False Prophet Retribution Proj
+	FourfoldDetonationProj.DisplayName: Fourfold Detonation Proj
 }
 
 MonsterAffixes: {
@@ -368,3 +376,12 @@ MonsterAffixes: {
 	Withering.PrefixName: Withering
 	Voidborn.PrefixName: Voidborn
 }
+
+Buffs: {
+	FalseProphetGraceBuff: {
+		DisplayName: False Prophet Grace Buff
+		Description: Mods.helluvia01.Buffs.FalseProphetGraceBuff.Description
+	}
+}
+
+DamageClasses.OccultDamageClass.DisplayName: occult damage

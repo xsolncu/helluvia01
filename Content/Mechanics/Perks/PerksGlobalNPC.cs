@@ -20,12 +20,34 @@ public sealed class CovenantGlobalNPC : GlobalNPC
 
     public int SanctuaryShieldHp => _sanctuaryShieldHp;
 
-    private static bool IsBossEntity(NPC npc) =>
+    private static bool IsBossEntity(NPC npc)
+    {
+        if (IsDirectBoss(npc))
+            return true;
+
+        // Учитываем сегменты многосоставных боссов-червей (Destroyer, DoG и т.д.)
+        if (npc.realLife >= 0 && npc.realLife < Main.maxNPCs)
+        {
+            NPC head = Main.npc[npc.realLife];
+            if (head.active && IsDirectBoss(head))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsDirectBoss(NPC npc) =>
         npc.boss || (npc.type >= 0 && npc.type < NPCID.Sets.ShouldBeCountedAsBoss.Length && NPCID.Sets.ShouldBeCountedAsBoss[npc.type]);
+
+    public override void ResetEffects(NPC npc)
+    {
+        if (_sanctuaryShieldCooldown > 0)
+            _sanctuaryShieldCooldown--;
+    }
 
     public override void AI(NPC npc)
     {
-       bool inSanctuary = IsAnySanctuaryContaining(npc.Center);
+        bool inSanctuary = IsAnySanctuaryContaining(npc.Center);
         bool inInkPool = CovenantVisualSystem.IsInsideInkPool(npc.Center);
 
         if (!inSanctuary && !inInkPool)
@@ -64,7 +86,7 @@ public sealed class CovenantGlobalNPC : GlobalNPC
         }
 
         // 2. Щит 25% от макс. ХП для всех врагов, кроме боссов (КД 12 сек)
-        if (!isBoss && _sanctuaryShieldHp <= 0 && _sanctuaryShieldCooldown <= 0)
+        if (inSanctuary && !isBoss && _sanctuaryShieldHp <= 0 && _sanctuaryShieldCooldown <= 0)
         {
             _sanctuaryShieldHp = Math.Max(1, (int)(npc.lifeMax * EclipseMartyrPerk.SanctuaryShieldRatio));
             _sanctuaryShieldCooldown = EclipseMartyrPerk.SanctuaryShieldCooldownTicks;
@@ -148,10 +170,11 @@ public sealed class CovenantGlobalNPC : GlobalNPC
         }
         return false;
     }
+
     public override void EditSpawnRate(Player player, ref int spawnRate, ref int maxSpawns)
     {
         if (!player.TryGetModPlayer(out PerkPlayer pp) || pp.ActiveDiabolicalProfile is not { } cfg)
-             return;
+            return;
 
         if (cfg.DisableSpawnBoostDuringBoss && AnyBossAlive())
             return;
@@ -171,4 +194,3 @@ public sealed class CovenantGlobalNPC : GlobalNPC
         return false;
     }
 }
-
