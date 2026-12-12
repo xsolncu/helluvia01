@@ -23,7 +23,7 @@ namespace helluvia01.Content.Mechanics.Perks
         public override int MaxStacks => 3;
 
         public override string FlavorQuote =>
-            "\"Battles are won by men; wars by gold.\"";
+            "\"Steel wins battles, gold wins wars. \"";
 
         public override IReadOnlyList<string> BoonLines => new[]
         {

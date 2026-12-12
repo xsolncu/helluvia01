@@ -272,4 +272,17 @@ public sealed class CovenantGlobalNPC : GlobalNPC
         }
         return false;
     }
+    public void ShatterSanctuaryShield(NPC npc, float fraction)
+    {
+        if (_sanctuaryShieldHp <= 0 || fraction <= 0f)
+            return;
+
+        int lost = Math.Max(1, (int)MathF.Round(_sanctuaryShieldHp * Math.Clamp(fraction, 0f, 1f)));
+        _sanctuaryShieldHp = Math.Max(0, _sanctuaryShieldHp - lost);
+
+        if (!Main.dedServ)
+        {
+            CombatText.NewText(npc.Hitbox, new Color(255, 195, 110), $"SHATTER -{lost}", dramatic: true);
+        }
+    }
 }
