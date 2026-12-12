@@ -9,7 +9,6 @@ using Terraria.ModLoader;
 using helluvia01.Content.Mechanics;
 using helluvia01.Content.Particles;
 using helluvia01.Content.Projectiles;
-using helluvia01.Content.Graphics;
 
 
 namespace helluvia01.Content.Items;
@@ -68,10 +67,7 @@ public sealed class SolarisExecutioner : CustomMeleeWeapon
         TipAngle = -0.71f,
         Length = 195f,
         Scale = 0.54f,
-        HeldDistortion = new ScreenDistortionProfile(
-            Desaturate: 0.16f,
-            BlindspotIntensity: 0.20f
-        ),
+        
 
         // Arcs = new BladeArc[]
         // {

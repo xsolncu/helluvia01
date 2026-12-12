@@ -7,7 +7,7 @@ using Terraria.ID;
 using Terraria.ModLoader;
 using helluvia01.Content.Mechanics.Perks;
 
-namespace helluvia01.Content.Projectiles
+namespace helluvia01.Content.Mechanics.Perks
 {
     public sealed class CinderVeilBurstProj : ModProjectile
     {

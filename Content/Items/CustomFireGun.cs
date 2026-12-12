@@ -1,21 +1,53 @@
+#nullable enable
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.DataStructures;
+using Terraria.GameContent;
 using Terraria.GameInput;
 using Terraria.ID;
 using Terraria.ModLoader;
 using helluvia01.Content.Mechanics;
-using helluvia01.Content.UI;
-using Terraria.GameContent;
 
 namespace helluvia01.Content.Items
 {
-    public abstract class CustomFireGun : ModItem, ICustomTooltipItem
+    public abstract class CustomFireGun : CustomWeapon<WeaponFireProfile>, ICustomFireWeapon
     {
         public abstract WeaponFireProfile FireProfile { get; }
+        public override WeaponFireProfile Profile => FireProfile;
         public virtual DeadeyeProfile? Deadeye => null;
 
-        TooltipProfile? ICustomTooltipItem.Tooltip => FireProfile?.Tooltip;
+        protected override DamageClass DefaultDamageType => DamageClass.Ranged;
+
+        public override void SetDefaults()
+        {
+            base.SetDefaults();
+
+            Item.useStyle = ItemUseStyleID.Shoot;
+            Item.noMelee = true;
+            Item.shootSpeed = 12f;
+
+            if (FireProfile != null)
+            {
+                Item.scale = FireProfile.Scale;
+                Item.autoReuse = FireProfile.AutoReuse;
+                Item.useAmmo = FireProfile.AmmoType;
+                if (FireProfile.ProjectileType > 0)
+                    Item.shoot = FireProfile.ProjectileType;
+            }
+        }
+        public override void SetStaticDefaults()
+        {
+            base.SetStaticDefaults();
+
+            if (FireProfile != null)
+            {
+                Item.scale = FireProfile.Scale;
+                Item.autoReuse = FireProfile.AutoReuse;
+                Item.useAmmo = FireProfile.AmmoType;
+                if (FireProfile.ProjectileType > 0)
+                    Item.shoot = FireProfile.ProjectileType;
+            }
+        }
 
         public override Vector2? HoldoutOffset()
         {

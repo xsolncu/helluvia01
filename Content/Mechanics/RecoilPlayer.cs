@@ -300,7 +300,7 @@ namespace helluvia01.Content.Mechanics
             if (isBackHand)
                 light = Color.Lerp(light, Color.Black, 0.24f);
 
-            float finalScale = player.GetAdjustedItemScale(player.HeldItem);
+            float finalScale = profile.Scale;
             SpriteEffects fx = flip ? SpriteEffects.FlipVertically : SpriteEffects.None;
 
             drawInfo.DrawDataCache.Add(new DrawData(

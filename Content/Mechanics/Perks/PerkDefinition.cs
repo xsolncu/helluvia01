@@ -12,6 +12,8 @@ using ReLogic.Graphics;
 
 namespace helluvia01.Content.Mechanics.Perks
 {
+
+    
     public enum PerkRarity : byte
     {
         Profane = 0,
@@ -23,6 +25,15 @@ namespace helluvia01.Content.Mechanics.Perks
 
     public abstract class PerkDefinition : ILoadable
     {
+        public static (Color primary, Color dark, Color highlight) GetRarityColors(PerkRarity rarity) => rarity switch
+        {
+            PerkRarity.Profane => (new Color(198, 42, 64), new Color(52, 8, 16), new Color(245, 145, 160)),
+            PerkRarity.Ascendant => (new Color(255, 200, 68), new Color(96, 38, 8), new Color(255, 245, 188)),
+            PerkRarity.Cataclysmic => (new Color(255, 72, 38), new Color(74, 12, 10), new Color(255, 195, 155)),
+            PerkRarity.Angelic => (new Color(115, 226, 255), new Color(12, 32, 68), new Color(242, 248, 255)),
+            PerkRarity.Diabolical => (new Color(238, 18, 64), new Color(24, 2, 8), new Color(255, 125, 155)),
+            _ => (new Color(198, 42, 64), new Color(52, 8, 16), new Color(245, 145, 160))
+        };
         public string Name { get; private set; } = string.Empty;
         public Mod Mod { get; private set; } = null!;
         public string FullName => $"{Mod?.Name ?? "helluvia01"}/{Name}";
@@ -33,6 +44,7 @@ namespace helluvia01.Content.Mechanics.Perks
         public virtual string FlavorQuote => string.Empty;
         public virtual IReadOnlyList<string> BoonLines => Array.Empty<string>();
         public virtual IReadOnlyList<string> TollLines => Array.Empty<string>();
+        public virtual float ModifyUseTimeMultiplier(Player player, Item item, int stacks) => 1f;
 
         public virtual int MaxStacks => 1;
         public virtual string? IconTexture => null;
@@ -44,6 +56,7 @@ namespace helluvia01.Content.Mechanics.Perks
 
         public virtual bool IsLoadingEnabled(Mod mod) => true;
         public virtual bool IsUnlocked(Player player) => true;
+        public virtual bool IsCompatibleWith(PerkDefinition other) => true;
 
         public void Load(Mod mod)
         {
@@ -66,32 +79,7 @@ namespace helluvia01.Content.Mechanics.Perks
         /// Формирует профиль для CustomTooltipRenderer без дублирования логики в UI.
         public virtual TooltipProfile BuildTooltipProfile(int currentStacks, float cardInnerWidth = 274f)
         {
-            Color primary = Rarity switch
-            {
-                PerkRarity.Ascendant => new Color(255, 205, 75),
-                PerkRarity.Cataclysmic => new Color(245, 35, 62),
-                PerkRarity.Angelic => new Color(130, 235, 255),
-                PerkRarity.Diabolical => new Color(255, 22, 58),
-                _ => new Color(215, 35, 58)
-            };
-
-            Color dark = Rarity switch
-            {
-                PerkRarity.Ascendant => new Color(115, 42, 8),
-                PerkRarity.Cataclysmic => new Color(55, 6, 16),
-                PerkRarity.Angelic => new Color(14, 34, 68),
-                PerkRarity.Diabolical => new Color(26, 2, 8),
-                _ => new Color(75, 10, 22)
-            };
-
-            Color highlight = Rarity switch
-            {
-                PerkRarity.Ascendant => new Color(255, 245, 195),
-                PerkRarity.Cataclysmic => new Color(255, 195, 210),
-                PerkRarity.Angelic => new Color(255, 235, 155),
-                PerkRarity.Diabolical => new Color(255, 120, 145),
-                _ => new Color(255, 130, 145)
-            };
+            (Color primary, Color dark, Color highlight) = GetRarityColors(Rarity);
 
             var entries = new List<TooltipEntry>(BoonLines.Count + TollLines.Count + 4);
 
@@ -146,6 +134,57 @@ namespace helluvia01.Content.Mechanics.Perks
                     ));
                 }
             }
+            PerkPlayer? localPerkPlayer = (!Main.dedServ && Main.LocalPlayer is { active: true } lp && lp.TryGetModPlayer(out PerkPlayer pp))
+                ? pp
+                : null;
+
+            if (localPerkPlayer != null)
+            {
+                IReadOnlyList<HereticCovenantDefinition> covenants = HereticCovenantRegistry.All;
+                for (int c = 0; c < covenants.Count; c++)
+                {
+                    HereticCovenantDefinition cov = covenants[c];
+                    IReadOnlyList<string> reqs = cov.RequiredPerkNames;
+
+                    bool containsSelf = false;
+                    bool hasPartner = false;
+                    for (int r = 0; r < reqs.Count; r++)
+                    {
+                        if (reqs[r] == Name)
+                            containsSelf = true;
+                        else if (localPerkPlayer.GetStacks(reqs[r]) > 0)
+                            hasPartner = true;
+                    }
+
+                    if (!containsSelf)
+                        continue;
+
+                    bool awakened = localPerkPlayer.HasHereticCovenant(cov.Name);
+                    if (!awakened && !hasPartner)
+                        continue;
+
+                    Color hereticHeaderCol = new(255, 148, 56);
+                    string headerLabel = awakened
+                        ? $"HERETIC COVENANT: {cov.DisplayName.ToUpperInvariant()}"
+                        : $"HERETIC SYNERGY: {cov.DisplayName.ToUpperInvariant()}";
+
+                    entries.Add(new TooltipEntry(
+                        TooltipEntryKind.AbilityHeader,
+                        _ => headerLabel,
+                        hereticHeaderCol
+                    ));
+
+                    if (!string.IsNullOrWhiteSpace(cov.Summary))
+                    {
+                        string summaryText = cov.Summary;
+                        entries.Add(new TooltipEntry(
+                            TooltipEntryKind.Bullet,
+                            _ => summaryText,
+                            new Color(255, 224, 175)
+                        ));
+                    }
+                }
+            }
 
             if (!string.IsNullOrWhiteSpace(FlavorQuote))
             {
@@ -198,6 +237,7 @@ namespace helluvia01.Content.Mechanics.Perks
         }
 
         public virtual void UpdatePassive(Player player, int stacks) { }
+        public virtual void PostUpdateEquips(Player player, int stacks) { }
         public virtual void PostUpdate(Player player, int stacks) { }
         public virtual void ModifyWeaponDamage(Player player, Item item, ref StatModifier damage, int stacks) { }
         public virtual void ModifyIncomingDamage(Player player, ref Player.HurtModifiers modifiers, int stacks) { }
@@ -246,8 +286,21 @@ namespace helluvia01.Content.Mechanics.Perks
             while (candidates.Count > 0 && result.Count < count)
             {
                 int idx = Main.rand.Next(candidates.Count);
-                result.Add(candidates[idx]);
+                PerkDefinition picked = candidates[idx];
                 candidates.RemoveAt(idx);
+
+                bool compatible = true;
+                for (int j = 0; j < result.Count; j++)
+                {
+                    if (!result[j].IsCompatibleWith(picked) || !picked.IsCompatibleWith(result[j]))
+                    {
+                        compatible = false;
+                        break;
+                    }
+                }
+
+                if (compatible)
+                    result.Add(picked);
             }
 
             return result;
@@ -259,6 +312,14 @@ namespace helluvia01.Content.Mechanics.Perks
         private readonly Dictionary<string, int> _stacks = new();
         private readonly Dictionary<string, int> _hitCounters = new();
         private readonly List<PerkDefinition> _pendingChoices = new(3);
+        private readonly HashSet<string> _activeHereticCovenants = new();
+        private readonly HashSet<string> _announcedHereticCovenants = new();
+
+        public bool HasHereticCovenant<T>() where T : HereticCovenantDefinition =>
+            _activeHereticCovenants.Contains(typeof(T).Name);
+
+        public bool HasHereticCovenant(string name) =>
+            _activeHereticCovenants.Contains(name);
 
         public int BloodShieldHp { get; set; }
         public int BloodShieldCooldown { get; set; }
@@ -269,6 +330,20 @@ namespace helluvia01.Content.Mechanics.Perks
         public readonly SkillCheckWheel LastChanceWheel = new();
         public int LastChanceCooldownTicks { get; set; }
         public int LastChanceCooldownMaxTicks { get; set; } = 18000;
+        public override void PostUpdateEquips()
+        {
+            foreach (var pair in _stacks)
+            {
+                if (pair.Value > 0 && PerkRegistry.TryGet(pair.Key, out var perk) && perk != null)
+                    perk.PostUpdateEquips(Player, pair.Value);
+            }
+            foreach (string covName in _activeHereticCovenants)
+        {
+            if (HereticCovenantRegistry.TryGet(covName, out var cov) && cov != null)
+                cov.PostUpdateEquips(Player, this);
+        }
+        }
+
 
         public int IncrementHitCounter(string perkName)
         {
@@ -304,7 +379,7 @@ namespace helluvia01.Content.Mechanics.Perks
 
         public bool TryGrantPerk(PerkDefinition? perk)
         {
-            if (perk == null)
+            if (perk == null || !perk.IsUnlocked(Player))
                 return false;
 
             int current = GetStacks(perk.Name);
@@ -377,6 +452,8 @@ namespace helluvia01.Content.Mechanics.Perks
             ActiveDiabolicalProfile = null;
             ActiveMirrorProfile = null;
             LastChanceWheel.Cancel();
+            _activeHereticCovenants.Clear();
+            _announcedHereticCovenants.Clear();
             LastChanceCooldownTicks = 0;
         }
 
@@ -390,6 +467,20 @@ namespace helluvia01.Content.Mechanics.Perks
                 if (PerkRegistry.TryGet(pair.Key, out var perk) && perk != null)
                     perk.UpdatePassive(Player, pair.Value);
             }
+            _activeHereticCovenants.Clear();
+        var allCovenants = HereticCovenantRegistry.All;
+        for (int i = 0; i < allCovenants.Count; i++)
+        {
+            HereticCovenantDefinition cov = allCovenants[i];
+            if (!cov.IsSatisfied(this))
+                continue;
+
+            _activeHereticCovenants.Add(cov.Name);
+            if (_announcedHereticCovenants.Add(cov.Name))
+                cov.OnAwakened(Player, this);
+
+            cov.UpdatePassive(Player, this);
+        }
         }
 
         public override void PostUpdate()
@@ -423,7 +514,16 @@ namespace helluvia01.Content.Mechanics.Perks
                     totalDistortion = ScreenDistortionProfile.Max(in totalDistortion, in d);
                 }
             }
+            foreach (string covName in _activeHereticCovenants)
+             {
+            if (!HereticCovenantRegistry.TryGet(covName, out var cov) || cov == null)
+                continue;
 
+            cov.PostUpdate(Player, this);
+            ScreenDistortionProfile cd = cov.GetDistortion(Player, this);
+            totalDistortion = ScreenDistortionProfile.Max(in totalDistortion, in cd);
+             }
+            
             if (!Main.dedServ && Main.myPlayer == Player.whoAmI && !totalDistortion.IsEmpty)
             {
                 totalDistortion.SubmitTo(Player.MountedCenter);
@@ -456,6 +556,11 @@ namespace helluvia01.Content.Mechanics.Perks
             {
                 if (PerkRegistry.TryGet(pair.Key, out var perk) && perk != null)
                     perk.ModifyWeaponDamage(Player, item, ref damage, pair.Value);
+            }
+            foreach (string covName in _activeHereticCovenants)
+            {
+                if (HereticCovenantRegistry.TryGet(covName, out var cov) && cov != null)
+                    cov.ModifyWeaponDamage(Player, this, item, ref damage);
             }
         }
 
@@ -547,6 +652,17 @@ namespace helluvia01.Content.Mechanics.Perks
             {
                 if (counts[i] > 0)
                     _stacks[names[i]] = counts[i];
+            }
+            _activeHereticCovenants.Clear();
+            _announcedHereticCovenants.Clear();
+            var loadedCovenants = HereticCovenantRegistry.All;
+            for (int i = 0; i < loadedCovenants.Count; i++)
+            {
+                if (loadedCovenants[i].IsSatisfied(this))
+                {
+                    _activeHereticCovenants.Add(loadedCovenants[i].Name);
+                    _announcedHereticCovenants.Add(loadedCovenants[i].Name);
+                }
             }
         }
     }

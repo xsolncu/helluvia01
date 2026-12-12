@@ -517,6 +517,77 @@ public ReadOnlyMemory<Vector2>? TrailPoints => tipHistory.AsMemory(0, tipCount);
                     awakenStyle, 1f, fx, Projectile.Center);
             }
         }
+        // -1. Святой меч в форме латинского креста из нестабильного света (HolyCrossLight)
+        if (Profile.HolyCrossLight is { } holyCross)
+        {
+            float comboRatio = Profile.ComboCount > 1
+                ? Stroke / (float)(Profile.ComboCount - 1)
+                : 0f;
+            bool isFinisher = Stroke >= Profile.ComboCount - 1;
+
+            float swingWindow = Cutting
+                ? MathF.Sin(MathHelper.Clamp((Progress - Move.Start) / Math.Max(0.001f, Move.End - Move.Start), 0f, 1f) * MathHelper.Pi)
+                : 0.45f;
+
+            float lengthScale = (EdgeLength / Math.Max(1f, Profile.Length ?? EdgeLength)) * (1f + comboRatio * 0.14f);
+            float envelope = MathHelper.Clamp(0.65f + 0.45f * swingWindow, 0f, 1f);
+
+            var activeCross = holyCross with
+            {
+                BladeLength = EdgeLength,
+                GuardHalfLength = holyCross.GuardHalfLength * lengthScale,
+                PommelLength = holyCross.PommelLength * lengthScale,
+                BladeThickness = holyCross.BladeThickness * (1f + comboRatio * 0.18f),
+                GuardThickness = holyCross.GuardThickness * (1f + comboRatio * 0.15f),
+                HubRaysDiameter = holyCross.HubRaysDiameter * (1f + comboRatio * 0.28f),
+                Instability = holyCross.Instability * (1f + comboRatio * 0.55f),
+                PulseSpeed = holyCross.PulseSpeed * (1f + comboRatio * 0.30f)
+            };
+
+            SpriteBatch sb = Main.spriteBatch;
+            Vector2 gripScreen = Projectile.Center - Main.screenPosition;
+
+            sb.End();
+            EffectDrawing.DrawHolyCrossLightSword(
+                sb,
+                gripScreen,
+                Projectile.rotation,
+                in activeCross,
+                intensity: envelope
+            );
+
+            // На завершающих фазах комбо вокруг перекрестия вспыхивают ангельские руны
+            if (Stroke >= 1 && swingWindow > 0.12f)
+            {
+                sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
+                    DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+
+                Vector2 crossHub = gripScreen + blade * (activeCross.PommelLength * 0.58f);
+                int runeCount = isFinisher ? 4 : 2;
+                float time = Main.GlobalTimeWrappedHourly;
+
+                for (int i = 0; i < runeCount; i++)
+                {
+                    Texture2D? glyph = EffectDrawing.GetAngelicGlyph(i + Stroke);
+                    if (glyph == null)
+                        continue;
+
+                    float a = Projectile.rotation + MathHelper.TwoPi * i / runeCount + time * 2.4f;
+                    Vector2 pos = crossHub + a.ToRotationVector2() * (32f + comboRatio * 12f);
+                    float gScale = 18f / Math.Max(glyph.Width, glyph.Height);
+
+                    sb.Draw(glyph, pos, null, EffectDrawing.Emission(new Color(125, 228, 255), 0.78f * swingWindow),
+                        a + MathHelper.PiOver2, glyph.Size() * 0.5f, gScale * 1.22f, SpriteEffects.None, 0f);
+                    sb.Draw(glyph, pos, null, Color.White * swingWindow,
+                        a + MathHelper.PiOver2, glyph.Size() * 0.5f, gScale, SpriteEffects.None, 0f);
+                }
+
+                sb.End();
+            }
+
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
+                DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+        }
     }
 
     private void DrawArc(Texture2D texture, Vector2 top, Vector2 bottom, float sourceDepth, float lag, float radiusScale,

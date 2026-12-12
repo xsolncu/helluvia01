@@ -117,6 +117,16 @@ Items: {
 		DisplayName: Blood Oath Relic
 		Tooltip: ""
 	}
+
+	VeinsplitterScourge: {
+		DisplayName: Veinsplitter Scourge
+		Tooltip: ""
+	}
+
+	StLineasEpitaph: {
+		DisplayName: St Lineas Epitaph
+		Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Sakura   {0} active   +{1}/frame   {2} skipped   update {3} ms   draw {4} ms
@@ -303,6 +313,7 @@ Keybinds: {
 	ToggleHunterVision.DisplayName: Toggle Hunter Vision (Sacred Omen)
 	"Deadeye Gun Spin (Taunt).DisplayName": Deadeye  Gun  Spin ( Taunt)
 	VeilJudasTwin.DisplayName: Veil Judas Twin
+	DetonateOccultRings.DisplayName: Detonate Occult Rings
 }
 
 Projectiles: {
@@ -351,6 +362,7 @@ Projectiles: {
 	HemorrhagicRuptureProj.DisplayName: Hemorrhagic Rupture Proj
 	FalseProphetRetributionProj.DisplayName: False Prophet Retribution Proj
 	FourfoldDetonationProj.DisplayName: Fourfold Detonation Proj
+	VeinsplitterLashProjectile.DisplayName: Veinsplitter Lash Projectile
 }
 
 MonsterAffixes: {

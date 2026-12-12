@@ -54,6 +54,7 @@ namespace helluvia01.Content.Graphics
                 EdgeDepth * k
             );
         }
+        
 
         public void SubmitTo(Vector2 focusWorldPos)
         {
@@ -181,6 +182,24 @@ namespace helluvia01.Content.Graphics
             AlphaDestinationBlend = Blend.One,
             AlphaBlendFunction = BlendFunction.Add
         };
+        // 8. Pixel sort сдвиг пикселей
+
+        private static float _pixelSortIntensity;
+        private static Vector2 _pixelSortWorldCenter;
+        private static float _pixelSortAngle = -0.42f;
+        private static float _pixelSortThreshold = 0.26f;
+        private static float _pixelSortStreak = 0.13f;
+        private static float _pixelSortDecay = 0.18f;
+
+        // Эффект вспышки ядерного взрыва черно-белый экран 
+        private static float _nuclearBwIntensity;
+        private static Vector2 _nuclearBwCenter;
+        private static float _nuclearBwContrast = 4.2f;
+        private static float _nuclearBwFlashBoost = 0.45f;
+        private static bool _nuclearBwInvert;
+        private static float _nuclearBwDecay = 0.25f;
+
+        private static int _pureInvertTicks;
 
         public static float DesaturateIntensity => _desaturateIntensity;
         public static float WorldWarpIntensity => _worldWarpIntensity;
@@ -190,14 +209,29 @@ namespace helluvia01.Content.Graphics
         public static float BlindspotIntensity => _blindspotIntensity;
         public static int ImpactFrameTicks => _impactFrameTicks;
         public static Vector2 ImpactEpicenter => _impactEpicenter;
+        private struct BlackFlashState
+        {
+            public bool Active;
+            public Vector2 WorldCenter;
+            public float Angle;
+            public float Intensity;
+            public int Age;
+            public int MaxAge;
+        }
+
+        private static BlackFlashState _blackFlash;
 
         public static bool IsPostProcessingActive =>
             _desaturateIntensity > 0.01f ||
             _worldWarpIntensity > 0.01f ||
             _focusWarpIntensity > 0.01f ||
-            _fisheyeIntensity > 0.005f ||
+            MathF.Abs(_fisheyeIntensity) > 0.004f ||
             _edgeDepthIntensity > 0.004f ||
             _blindspotIntensity > 0.01f ||
+            _blackFlash.Active ||
+            _pixelSortIntensity > 0.004f ||
+            _nuclearBwIntensity > 0.004f ||
+             _pureInvertTicks > 0 ||
             HasActiveScenePass();
 
         #region Public API
@@ -209,6 +243,47 @@ namespace helluvia01.Content.Graphics
 
             ScenePasses.Add(pass);
             ScenePasses.Sort((a, b) => a.Priority.CompareTo(b.Priority));
+        }
+        public static void TriggerNuclearBw(
+            Vector2 worldCenter,
+            float strength = 1.0f,
+            float contrast = 4.5f,
+            float flashBoost = 0.55f,
+            bool invert = false,
+            float decay = 0.24f)
+        {
+            if (strength >= _nuclearBwIntensity)
+            {
+                _nuclearBwCenter = worldCenter;
+                _nuclearBwIntensity = strength;
+                _nuclearBwContrast = contrast;
+                _nuclearBwFlashBoost = flashBoost;
+                _nuclearBwInvert = invert;
+                _nuclearBwDecay = decay;
+            }
+        }
+
+        public static void TriggerPureInvert(int ticks = 2)
+        {
+            _pureInvertTicks = Math.Max(_pureInvertTicks, ticks);
+        }
+        public static void TriggerPixelSort(
+            Vector2 worldCenter,
+            float strength = 1.0f,
+            float angle = -0.42f,
+            float threshold = 0.26f,
+            float streakLength = 0.13f,
+            float decay = 0.18f)
+        {
+            if (strength >= _pixelSortIntensity)
+            {
+                _pixelSortWorldCenter = worldCenter;
+                _pixelSortIntensity = strength;
+                _pixelSortAngle = angle;
+                _pixelSortThreshold = threshold;
+                _pixelSortStreak = streakLength;
+                _pixelSortDecay = decay;
+            }
         }
 
         public static void UnregisterScenePass(ICinematicScenePass pass) => ScenePasses.Remove(pass);
@@ -263,6 +338,25 @@ namespace helluvia01.Content.Graphics
                 _focusWarpRise = rise;
                 _focusWarpFall = fall;
             }
+        }
+        public static void TriggerBlackFlash(
+            Vector2 worldCenter,
+            float angle = -0.38f,
+            float intensity = 0.95f,
+            int durationTicks = 18)
+        {
+            if (Main.dedServ)
+                return;
+
+            _blackFlash = new BlackFlashState
+            {
+                Active = true,
+                WorldCenter = worldCenter,
+                Angle = angle,
+                Intensity = MathHelper.Clamp(intensity, 0.1f, 1.0f),
+                Age = 0,
+                MaxAge = Math.Max(6, durationTicks)
+            };
         }
 
         /// Запускает мягкую вспышку экрана с плавным нарастанием и экспоненциальным затуханием.
@@ -423,6 +517,10 @@ namespace helluvia01.Content.Graphics
             _impactRequestedDesaturate = false;
             _blindspotTarget = 0f;
             _blindspotIntensity = 0f;
+            _pixelSortIntensity = 0f;
+            _nuclearBwIntensity = 0f;
+             _pureInvertTicks = 0;
+            _blackFlash = default;
         }
 
         public override void PostUpdateEverything()
@@ -433,15 +531,31 @@ namespace helluvia01.Content.Graphics
                 if (_impactFrameTicks == 0)
                     _impactRequestedDesaturate = false;
             }
+            if (_pixelSortIntensity > 0.001f)
+            {
+                _pixelSortIntensity = MathHelper.Lerp(_pixelSortIntensity, 0f, _pixelSortDecay);
+                if (_pixelSortIntensity < 0.004f)
+                    _pixelSortIntensity = 0f;
+            }
             else if (_impactRequestedDesaturate)
             {
                 _impactRequestedDesaturate = false;
             }
 
-            if (_fisheyeIntensity > 0.001f)
+            if (_pureInvertTicks > 0)
+                _pureInvertTicks--;
+
+            if (_nuclearBwIntensity > 0.001f)
+            {
+                _nuclearBwIntensity = MathHelper.Lerp(_nuclearBwIntensity, 0f, _nuclearBwDecay);
+                if (_nuclearBwIntensity < 0.004f)
+                    _nuclearBwIntensity = 0f;
+            }
+
+            if (MathF.Abs(_fisheyeIntensity) > 0.001f)
             {
                 _fisheyeIntensity = MathHelper.Lerp(_fisheyeIntensity, 0f, _fisheyeDecay);
-                if (_fisheyeIntensity < 0.004f)
+                if (MathF.Abs(_fisheyeIntensity) < 0.004f)
                     _fisheyeIntensity = 0f;
             }
 
@@ -485,7 +599,9 @@ namespace helluvia01.Content.Graphics
                 _blindspotTarget,
                 _blindspotTarget > _blindspotIntensity ? 0.22f : 0.10f
             );
+            
             _blindspotTarget = 0f;
+            
 
             UpdateScorchCracks();
         }
@@ -572,6 +688,18 @@ namespace helluvia01.Content.Graphics
 
             if (!IsPostProcessingActive && Cracks.Count > 0)
                 DrawScorchCracksWithTransform(Main.spriteBatch, Main.GameViewMatrix.TransformationMatrix);
+
+            Main.spriteBatch.Begin(
+                SpriteSortMode.Deferred,
+                BlendState.AlphaBlend,
+                SamplerState.LinearClamp,
+                DepthStencilState.None,
+                Main.Rasterizer,
+                null,
+                Main.GameViewMatrix.TransformationMatrix
+            );
+            EffectDrawing.DrawActiveWhipPentagrams(Main.spriteBatch);
+            Main.spriteBatch.End();
         }
 
         private static void DrawBackgroundPasses(On_Main.orig_DrawBackground orig, Main self)
@@ -676,7 +804,7 @@ namespace helluvia01.Content.Graphics
             RenderTarget2D fisheyeBuffer = outputTarget == screenTarget1 ? screenTarget2 : screenTarget1;
 
             // 5. Радиальная линза из центра (FisheyeWarp.fxb)
-            if (_fisheyeIntensity > 0.004f && EffectDrawing.ApplyFisheyePass(
+            if (MathF.Abs(_fisheyeIntensity) > 0.004f && EffectDrawing.ApplyFisheyePass(
                 source: outputTarget,
                 destination: fisheyeBuffer,
                 worldCenter: _fisheyeWorldCenter,
@@ -696,6 +824,34 @@ namespace helluvia01.Content.Graphics
                 radius: _edgeDepthRadius))
             {
                 outputTarget = edgeDepthBuffer;
+            }
+            RenderTarget2D pixelSortBuffer = outputTarget == screenTarget1 ? screenTarget2 : screenTarget1;
+            if (_pixelSortIntensity > 0.004f && EffectDrawing.ApplyPixelSortPass(
+                source: outputTarget,
+                destination: pixelSortBuffer,
+                worldCenter: _pixelSortWorldCenter,
+                intensity: _pixelSortIntensity,
+                angle: _pixelSortAngle,
+                threshold: _pixelSortThreshold,
+                streakLength: _pixelSortStreak))
+            {
+                outputTarget = pixelSortBuffer;
+            }
+            if (_blackFlash.Active)
+            {
+                RenderTarget2D blackFlashBuffer = outputTarget == screenTarget1 ? screenTarget2 : screenTarget1;
+                float progress = _blackFlash.Age / (float)_blackFlash.MaxAge;
+
+                if (EffectDrawing.ApplyBlackFlashPass(
+                    source: outputTarget,
+                    destination: blackFlashBuffer,
+                    worldCenter: _blackFlash.WorldCenter,
+                    progress: progress,
+                    intensity: _blackFlash.Intensity,
+                    angle: _blackFlash.Angle))
+                {
+                    outputTarget = blackFlashBuffer;
+                }
             }
 
             // 6. Визуальная плата (затемнение периферии как ограничение обзора)
@@ -740,6 +896,26 @@ namespace helluvia01.Content.Graphics
                     0f
                 );
 
+                sb.End();
+            }
+            RenderTarget2D nuclearBuffer = outputTarget == screenTarget1 ? screenTarget2 : screenTarget1;
+            if (_nuclearBwIntensity > 0.004f && EffectDrawing.ApplyNuclearBwPass(
+                source: outputTarget,
+                destination: nuclearBuffer,
+                worldCenter: _nuclearBwCenter,
+                intensity: _nuclearBwIntensity,
+                contrast: _nuclearBwContrast,
+                flashBoost: _nuclearBwFlashBoost,
+                invert: _nuclearBwInvert))
+            {
+                outputTarget = nuclearBuffer;
+            }
+            if (_pureInvertTicks > 0)
+            {
+                gd.SetRenderTarget(outputTarget);
+                sb.Begin(SpriteSortMode.Immediate, InvertScreenBlend, SamplerState.PointClamp,
+                    DepthStencilState.None, RasterizerState.CullNone);
+                sb.Draw(TextureAssets.MagicPixel.Value, new Rectangle(0, 0, outputTarget.Width, outputTarget.Height), Color.White);
                 sb.End();
             }
 

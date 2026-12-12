@@ -51,7 +51,7 @@ public sealed class MeleeComboPlayer : ModPlayer
             return false;
 
         awakenHits--;
-        awakenDecayTimer = MeleeWeaponProfile.For(Player.HeldItem.type)?.Awakening?.DecayDelayTicks ?? 240;
+        awakenDecayTimer = ModWeaponProfile.For(Player.HeldItem.type)?.Awakening?.DecayDelayTicks ?? 240;
         return true;
     }
 
@@ -60,7 +60,7 @@ public sealed class MeleeComboPlayer : ModPlayer
     {
         get
         {
-            var cfg = MeleeWeaponProfile.For(Player.HeldItem.type)?.Awakening;
+            var cfg = ModWeaponProfile.For(Player.HeldItem.type)?.Awakening;
             if (cfg == null || cfg.HitsRequired <= 0) return 0f;
             return Math.Clamp(awakenHits / (float)cfg.HitsRequired, 0f, 1f);
         }
@@ -76,7 +76,7 @@ public sealed class MeleeComboPlayer : ModPlayer
     if (IsSpinOnCooldown || IsSpinning)
             return;
     
-    var cfg = MeleeWeaponProfile.For(bladeType)?.Awakening;
+    var cfg = ModWeaponProfile.For(bladeType)?.Awakening;
     if (cfg == null || Player.HeldItem.type != bladeType) return;
         bool wasAwakened = IsAwakened;
         awakenHits = Math.Min(cfg.HitsRequired, awakenHits + 1);
@@ -139,7 +139,7 @@ public sealed class MeleeComboPlayer : ModPlayer
                 awakenHits--;
         }
 
-        var heldProfile = MeleeWeaponProfile.For(Player.HeldItem.type);
+        var heldProfile = ModWeaponProfile.For(Player.HeldItem.type);
         if (!Main.dedServ && Main.myPlayer == Player.whoAmI && heldProfile != null)
         {
             ScreenDistortionProfile activeDistortion = heldProfile.HeldDistortion;
@@ -176,7 +176,7 @@ public sealed class MeleeComboPlayer : ModPlayer
         if (drawInfo.shadow != 0f || shadowCount <= 0)
             return;
 
-        var cfg = MeleeWeaponProfile.For(Player.HeldItem.type)?.Awakening;
+        var cfg = ModWeaponProfile.For(Player.HeldItem.type)?.Awakening;
         if (cfg == null)
             return;
 
