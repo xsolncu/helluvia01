@@ -28,7 +28,7 @@ namespace helluvia01.Content.Graphics
             Desaturate <= 0.001f &&
             WorldWarp <= 0.001f &&
             FocusWarp <= 0.001f &&
-            Fisheye <= 0.001f &&
+            MathF.Abs(Fisheye) <= 0.001f &&
             BlindspotIntensity <= 0.001f &&
             EdgeDepth <= 0.001f;
 
@@ -37,7 +37,7 @@ namespace helluvia01.Content.Graphics
                 Math.Max(a.Desaturate, b.Desaturate),
                 Math.Max(a.WorldWarp, b.WorldWarp),
                 Math.Max(a.FocusWarp, b.FocusWarp),
-                Math.Max(a.Fisheye, b.Fisheye),
+                MathF.Abs(a.Fisheye) >= MathF.Abs(b.Fisheye) ? a.Fisheye : b.Fisheye,
                 Math.Max(a.BlindspotIntensity, b.BlindspotIntensity),
                 Math.Max(a.EdgeDepth, b.EdgeDepth)
             );
@@ -54,7 +54,6 @@ namespace helluvia01.Content.Graphics
                 EdgeDepth * k
             );
         }
-        
 
         public void SubmitTo(Vector2 focusWorldPos)
         {
@@ -67,7 +66,7 @@ namespace helluvia01.Content.Graphics
             if (FocusWarp > 0.001f)
                 ScreenPostProcessSystem.RequestFocusWarp(focusWorldPos, FocusWarp, powerScale: 0.16f, maxRadius: 0.36f);
 
-            if (Fisheye > 0.004f)
+            if (MathF.Abs(Fisheye) > 0.004f)
                 ScreenPostProcessSystem.TriggerFisheye(focusWorldPos, Fisheye, radius: 1.0f, decay: 0.12f);
 
             if (EdgeDepth > 0.004f)
@@ -79,21 +78,61 @@ namespace helluvia01.Content.Graphics
     }
 
     /// <summary>
-    /// Контракт для сложных многослойных сцен (например, затмение Лонгина)
-    /// со строгим порядком отрисовки внутри единого пайплайна ScreenPostProcessSystem.
+    /// Настраиваемый пакет постобработки для Covenant of Nine Lives (и других кошмарных эффектов):
+    /// GlowDarks, s_EdgeRays, агрессивный PixelSort, постоянный обратный Fisheye, MotionBlur и VolumetricBlackFog.
+    /// </summary>
+    public struct NineLivesPostProcessParams
+    {
+        public bool Active;
+        public Vector2 PlayerWorldCenter;
+        public Vector2 VelocityUv;
+
+        // 1. GlowDarks
+        public float GlowDarksIntensity;
+        public float GlowDarksThreshold;
+        public float GlowDarksRadius;
+        public Color GlowDarksTint;
+
+        // 2. s_EdgeRays
+        public float EdgeRaysIntensity;
+        public float EdgeRaysThreshold;
+        public float EdgeRaysLength;
+        public Color EdgeRaysColor;
+
+        // 3. Aggressive PixelSort
+        public float PixelSortIntensity;
+        public float PixelSortStreak;
+        public float PixelSortThresholdLow;
+        public float PixelSortThresholdHigh;
+        public float PixelSortAngle;
+        public float PixelSortChroma;
+
+        // 4. Reverse Fisheye + Motion Blur
+        public float ReverseFisheyeStrength;
+        public float MotionBlurStrength;
+        public float RadialBlurStrength;
+
+        // 5. AAA Volumetric Black Fog + Heartbeat Shockwave
+        public float FogDensity;
+        public float FogTurbulence;
+        public float FogClearRadius;
+        public float HeartWaveRadius;
+        public float HeartWaveWidth;
+        public float HeartWaveGlow;
+        public Color FogDarkColor;
+        public Color FogScatterColor;
+    }
+
+    /// <summary>
+    /// Контракт для сложных многослойных сцен со строгим порядком отрисовки внутри ScreenPostProcessSystem.
     /// </summary>
     public interface ICinematicScenePass
     {
         int Priority { get; }
         bool IsActive { get; }
 
-        /// <summary>Вызывается в On_Main.DrawBackground.</summary>
         void DrawBackgroundLayer(SpriteBatch sb) { }
 
-        /// <summary>
-        /// Вызывается после обесцвечивания и фонового искажения мира,
-        /// но ДО центральной сингулярности (coreWarp) и финального Fisheye.
-        /// </summary>
         void DrawColoredOverWorld(SpriteBatch sb, Matrix targetTransform, Matrix screenOffset, int canvasWidth, int canvasHeight) { }
     }
 
@@ -182,8 +221,8 @@ namespace helluvia01.Content.Graphics
             AlphaDestinationBlend = Blend.One,
             AlphaBlendFunction = BlendFunction.Add
         };
-        // 8. Pixel sort сдвиг пикселей
 
+        // 8. Pixel sort сдвиг пикселей
         private static float _pixelSortIntensity;
         private static Vector2 _pixelSortWorldCenter;
         private static float _pixelSortAngle = -0.42f;
@@ -191,7 +230,7 @@ namespace helluvia01.Content.Graphics
         private static float _pixelSortStreak = 0.13f;
         private static float _pixelSortDecay = 0.18f;
 
-        // Эффект вспышки ядерного взрыва черно-белый экран 
+        // Эффект вспышки ядерного взрыва черно-белый экран
         private static float _nuclearBwIntensity;
         private static Vector2 _nuclearBwCenter;
         private static float _nuclearBwContrast = 4.2f;
@@ -201,6 +240,10 @@ namespace helluvia01.Content.Graphics
 
         private static int _pureInvertTicks;
 
+        // 9. Комплекс шейдеров Covenant of Nine Lives (GlowDarks, EdgeRays, MotionBlur, VolumetricBlackFog)
+        private static NineLivesPostProcessParams _nineLivesTarget;
+        private static NineLivesPostProcessParams _nineLivesActive;
+
         public static float DesaturateIntensity => _desaturateIntensity;
         public static float WorldWarpIntensity => _worldWarpIntensity;
         public static float FocusWarpIntensity => _focusWarpIntensity;
@@ -209,6 +252,7 @@ namespace helluvia01.Content.Graphics
         public static float BlindspotIntensity => _blindspotIntensity;
         public static int ImpactFrameTicks => _impactFrameTicks;
         public static Vector2 ImpactEpicenter => _impactEpicenter;
+
         private struct BlackFlashState
         {
             public bool Active;
@@ -231,10 +275,17 @@ namespace helluvia01.Content.Graphics
             _blackFlash.Active ||
             _pixelSortIntensity > 0.004f ||
             _nuclearBwIntensity > 0.004f ||
-             _pureInvertTicks > 0 ||
+            _pureInvertTicks > 0 ||
+            _nineLivesActive.Active ||
             HasActiveScenePass();
 
         #region Public API
+
+        public static void RequestNineLivesPostProcess(in NineLivesPostProcessParams parameters)
+        {
+            _nineLivesTarget = parameters;
+            _nineLivesTarget.Active = true;
+        }
 
         public static void RegisterScenePass(ICinematicScenePass pass)
         {
@@ -244,6 +295,7 @@ namespace helluvia01.Content.Graphics
             ScenePasses.Add(pass);
             ScenePasses.Sort((a, b) => a.Priority.CompareTo(b.Priority));
         }
+
         public static void TriggerNuclearBw(
             Vector2 worldCenter,
             float strength = 1.0f,
@@ -267,6 +319,7 @@ namespace helluvia01.Content.Graphics
         {
             _pureInvertTicks = Math.Max(_pureInvertTicks, ticks);
         }
+
         public static void TriggerPixelSort(
             Vector2 worldCenter,
             float strength = 1.0f,
@@ -339,6 +392,7 @@ namespace helluvia01.Content.Graphics
                 _focusWarpFall = fall;
             }
         }
+
         public static void TriggerBlackFlash(
             Vector2 worldCenter,
             float angle = -0.38f,
@@ -359,7 +413,6 @@ namespace helluvia01.Content.Graphics
             };
         }
 
-        /// Запускает мягкую вспышку экрана с плавным нарастанием и экспоненциальным затуханием.
         public static void RequestSoftScreenFlash(
             Color color,
             float peakAlpha = 0.38f,
@@ -407,7 +460,8 @@ namespace helluvia01.Content.Graphics
 
         public static void TriggerFisheye(Vector2 worldCenter, float strength = 1.0f, float radius = 1.05f, float decay = 0.055f)
         {
-            if (strength >= _fisheyeIntensity)
+            // Используем модуль силы, чтобы поддерживались и положительные (выпуклые), и отрицательные (обратные) линзы
+            if (MathF.Abs(strength) >= MathF.Abs(_fisheyeIntensity))
             {
                 _fisheyeWorldCenter = worldCenter;
                 _fisheyeIntensity = strength;
@@ -519,18 +573,25 @@ namespace helluvia01.Content.Graphics
             _blindspotIntensity = 0f;
             _pixelSortIntensity = 0f;
             _nuclearBwIntensity = 0f;
-             _pureInvertTicks = 0;
+            _pureInvertTicks = 0;
             _blackFlash = default;
+            _nineLivesTarget = default;
+            _nineLivesActive = default;
         }
 
         public override void PostUpdateEverything()
         {
+            // Переносим запрос текущего тика в активный буфер и обнуляем target на следующий кадр
+            _nineLivesActive = _nineLivesTarget;
+            _nineLivesTarget = default;
+
             if (_impactFrameTicks > 0)
             {
                 _impactFrameTicks--;
                 if (_impactFrameTicks == 0)
                     _impactRequestedDesaturate = false;
             }
+
             if (_pixelSortIntensity > 0.001f)
             {
                 _pixelSortIntensity = MathHelper.Lerp(_pixelSortIntensity, 0f, _pixelSortDecay);
@@ -599,9 +660,7 @@ namespace helluvia01.Content.Graphics
                 _blindspotTarget,
                 _blindspotTarget > _blindspotIntensity ? 0.22f : 0.10f
             );
-            
             _blindspotTarget = 0f;
-            
 
             UpdateScorchCracks();
         }
@@ -716,7 +775,7 @@ namespace helluvia01.Content.Graphics
             }
         }
 
-        private static void CapturePostProcessing(
+       private static void CapturePostProcessing(
             On_FilterManager.orig_EndCapture orig,
             FilterManager self,
             RenderTarget2D finalTexture,
@@ -734,131 +793,202 @@ namespace helluvia01.Content.Graphics
             GraphicsDevice gd = Main.graphics.GraphicsDevice;
             SpriteBatch sb = Main.spriteBatch;
 
-            // 1. Обесцвечивание игрового мира (screenTarget1 -> screenTarget2)
+            // Локальный хелпер для чистого ping-pong переключения буферов без копипасты
+            RenderTarget2D currentSource = screenTarget1;
+            RenderTarget2D currentDest = screenTarget2;
+
+            void SwapBuffers()
+            {
+                (currentSource, currentDest) = (currentDest, currentSource);
+            }
+
+            bool TryRunPass(Func<RenderTarget2D, RenderTarget2D, bool> passExecutor)
+            {
+                if (!passExecutor(currentSource, currentDest))
+                    return false;
+
+                SwapBuffers();
+                return true;
+            }
+
+            // 1. Обесцвечивание игрового мира (screenTarget1 -> screenTarget2 -> Swap => currentSource = screenTarget2)
             EffectDrawing.ApplyDesaturatePass(screenTarget1, screenTarget2, _desaturateIntensity);
+            currentSource = screenTarget2;
+            currentDest = screenTarget1;
 
             // 2. Фоновый или фокусный SpaceWarp под цветными эффектами
-            bool bgWarped = false;
             if (_worldWarpIntensity > 0.01f)
             {
-                bgWarped = EffectDrawing.ApplySpaceWarpPass(
-                    source: screenTarget2,
-                    destination: screenTarget1,
+                TryRunPass((src, dst) => EffectDrawing.ApplySpaceWarpPass(
+                    source: src,
+                    destination: dst,
                     worldCenter: _worldWarpCenter,
                     vortexPower: _worldWarpIntensity * _worldWarpPowerScale,
                     maxRadius: _worldWarpMaxRadius,
                     chromaStrength: _worldWarpChroma
-                );
+                ));
             }
             else if (_focusWarpIntensity > 0.01f)
             {
-                bgWarped = EffectDrawing.ApplySpaceWarpPass(
-                    source: screenTarget2,
-                    destination: screenTarget1,
+                TryRunPass((src, dst) => EffectDrawing.ApplySpaceWarpPass(
+                    source: src,
+                    destination: dst,
                     worldCenter: _focusWarpCenter,
                     vortexPower: _focusWarpIntensity * _focusWarpPowerScale,
                     maxRadius: _focusWarpMaxRadius,
                     chromaStrength: _focusWarpChroma
-                );
+                ));
             }
 
-            RenderTarget2D worldCanvas = bgWarped ? screenTarget1 : screenTarget2;
-            RenderTarget2D coreWarpBuffer = bgWarped ? screenTarget2 : screenTarget1;
-
             // 3. Цветные слои поверх обесцвеченного/скрученного мира
-            float padX = (worldCanvas.Width - Main.screenWidth) * 0.5f;
-            float padY = (worldCanvas.Height - Main.screenHeight) * 0.5f;
+            float padX = (currentSource.Width - Main.screenWidth) * 0.5f;
+            float padY = (currentSource.Height - Main.screenHeight) * 0.5f;
             Matrix targetTransform = Main.GameViewMatrix.TransformationMatrix * Matrix.CreateTranslation(padX, padY, 0f);
             Matrix screenOffset = Matrix.CreateTranslation(padX, padY, 0f);
 
-            gd.SetRenderTarget(worldCanvas);
+            gd.SetRenderTarget(currentSource);
 
             for (int i = 0; i < ScenePasses.Count; i++)
             {
                 if (ScenePasses[i].IsActive)
-                    ScenePasses[i].DrawColoredOverWorld(sb, targetTransform, screenOffset, worldCanvas.Width, worldCanvas.Height);
+                    ScenePasses[i].DrawColoredOverWorld(sb, targetTransform, screenOffset, currentSource.Width, currentSource.Height);
             }
 
             if (Cracks.Count > 0)
                 DrawScorchCracksWithTransform(sb, targetTransform);
 
-            if (_impactFrameTicks > 0 && !HasActiveScenePass())
-                DrawGenericImpactOverlay(sb, targetTransform, worldCanvas.Width, worldCanvas.Height);
 
             sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
                 DepthStencilState.None, RasterizerState.CullNone, null, targetTransform);
             ParticleSystem.DrawAll(sb);
             sb.End();
 
-            // 4. Центральная сингулярность поверх взрыва (когда _worldWarpIntensity > _coreWarpThreshold)
-            bool coreWarped = _worldWarpIntensity > _coreWarpThreshold && EffectDrawing.ApplySpaceWarpPass(
-                source: worldCanvas,
-                destination: coreWarpBuffer,
-                worldCenter: _worldWarpCenter,
-                vortexPower: _worldWarpIntensity * _coreWarpPowerScale,
-                maxRadius: _coreWarpMaxRadius,
-                chromaStrength: 0.0f
-            );
-
-            RenderTarget2D outputTarget = coreWarped ? coreWarpBuffer : worldCanvas;
-            RenderTarget2D fisheyeBuffer = outputTarget == screenTarget1 ? screenTarget2 : screenTarget1;
-
-            // 5. Радиальная линза из центра (FisheyeWarp.fxb)
-            if (MathF.Abs(_fisheyeIntensity) > 0.004f && EffectDrawing.ApplyFisheyePass(
-                source: outputTarget,
-                destination: fisheyeBuffer,
-                worldCenter: _fisheyeWorldCenter,
-                strength: _fisheyeIntensity,
-                radius: _fisheyeRadius))
+            // 4. Центральная сингулярность поверх взрыва
+            if (_worldWarpIntensity > _coreWarpThreshold)
             {
-                outputTarget = fisheyeBuffer;
+                TryRunPass((src, dst) => EffectDrawing.ApplySpaceWarpPass(
+                    source: src,
+                    destination: dst,
+                    worldCenter: _worldWarpCenter,
+                    vortexPower: _worldWarpIntensity * _coreWarpPowerScale,
+                    maxRadius: _coreWarpMaxRadius,
+                    chromaStrength: 0.0f
+                ));
             }
 
-            // 5b. Туннельное растяжение краёв экрана с чистым центром (EdgeDepthWarp.fxb)
-            RenderTarget2D edgeDepthBuffer = outputTarget == screenTarget1 ? screenTarget2 : screenTarget1;
-            if (_edgeDepthIntensity > 0.004f && EffectDrawing.ApplyEdgeDepthPass(
-                source: outputTarget,
-                destination: edgeDepthBuffer,
-                worldCenter: _edgeDepthWorldCenter,
-                strength: _edgeDepthIntensity,
-                radius: _edgeDepthRadius))
+            // 5a. Радиальная линза / обратный фишай (FisheyeWarp.fxb)
+            float effectiveFisheye = _fisheyeIntensity;
+            Vector2 effectiveFisheyeCenter = _fisheyeWorldCenter;
+            float effectiveFisheyeRadius = _fisheyeRadius;
+
+            if (_nineLivesActive.Active && MathF.Abs(_nineLivesActive.ReverseFisheyeStrength) > MathF.Abs(effectiveFisheye))
             {
-                outputTarget = edgeDepthBuffer;
+                effectiveFisheye = _nineLivesActive.ReverseFisheyeStrength;
+                effectiveFisheyeCenter = _nineLivesActive.PlayerWorldCenter;
+                effectiveFisheyeRadius = 1.05f;
             }
-            RenderTarget2D pixelSortBuffer = outputTarget == screenTarget1 ? screenTarget2 : screenTarget1;
-            if (_pixelSortIntensity > 0.004f && EffectDrawing.ApplyPixelSortPass(
-                source: outputTarget,
-                destination: pixelSortBuffer,
-                worldCenter: _pixelSortWorldCenter,
-                intensity: _pixelSortIntensity,
-                angle: _pixelSortAngle,
-                threshold: _pixelSortThreshold,
-                streakLength: _pixelSortStreak))
+
+            if (MathF.Abs(effectiveFisheye) > 0.004f)
             {
-                outputTarget = pixelSortBuffer;
+                TryRunPass((src, dst) => EffectDrawing.ApplyFisheyePass(
+                    source: src,
+                    destination: dst,
+                    worldCenter: effectiveFisheyeCenter,
+                    strength: effectiveFisheye,
+                    radius: effectiveFisheyeRadius
+                ));
             }
+
+            // 5b. Туннельное растяжение краёв (EdgeDepthWarp.fxb)
+            if (_edgeDepthIntensity > 0.004f)
+            {
+                TryRunPass((src, dst) => EffectDrawing.ApplyEdgeDepthPass(
+                    source: src,
+                    destination: dst,
+                    worldCenter: _edgeDepthWorldCenter,
+                    strength: _edgeDepthIntensity,
+                    radius: _edgeDepthRadius
+                ));
+            }
+
+            // 5c. s_EdgeRays — лучи от контуров до тумана
+            if (_nineLivesActive.Active && _nineLivesActive.EdgeRaysIntensity > 0.004f)
+            {
+                TryRunPass((src, dst) => EffectDrawing.ApplyEdgeRaysPass(
+                    source: src,
+                    destination: dst,
+                    worldCenter: _nineLivesActive.PlayerWorldCenter,
+                    intensity: _nineLivesActive.EdgeRaysIntensity,
+                    threshold: _nineLivesActive.EdgeRaysThreshold,
+                    rayLength: _nineLivesActive.EdgeRaysLength,
+                    rayColor: _nineLivesActive.EdgeRaysColor
+                ));
+            }
+
+            // 5d. GlowDarks — углубление теней до тумана
+            if (_nineLivesActive.Active && _nineLivesActive.GlowDarksIntensity > 0.004f)
+            {
+                TryRunPass((src, dst) => EffectDrawing.ApplyGlowDarksPass(
+                    source: src,
+                    destination: dst,
+                    intensity: _nineLivesActive.GlowDarksIntensity,
+                    threshold: _nineLivesActive.GlowDarksThreshold,
+                    radius: _nineLivesActive.GlowDarksRadius,
+                    darkTint: _nineLivesActive.GlowDarksTint
+                ));
+            }
+
+            // 5e. AAA VolumetricBlackFog + ударная волна сердцебиения
+            if (_nineLivesActive.Active && _nineLivesActive.FogDensity > 0.004f)
+            {
+                TryRunPass((src, dst) => EffectDrawing.ApplyVolumetricBlackFogPass(
+                    source: src,
+                    destination: dst,
+                    worldCenter: _nineLivesActive.PlayerWorldCenter,
+                    density: _nineLivesActive.FogDensity,
+                    turbulence: _nineLivesActive.FogTurbulence,
+                    clearRadius: _nineLivesActive.FogClearRadius,
+                    heartWaveRadius: _nineLivesActive.HeartWaveRadius,
+                    heartWaveWidth: _nineLivesActive.HeartWaveWidth,
+                    heartWaveGlow: _nineLivesActive.HeartWaveGlow,
+                    darkColor: _nineLivesActive.FogDarkColor,
+                    scatterColor: _nineLivesActive.FogScatterColor
+                ));
+            }
+
+            // 5f. MotionBlur
+            if (_nineLivesActive.Active
+                && (_nineLivesActive.MotionBlurStrength > 0.004f || _nineLivesActive.RadialBlurStrength > 0.004f))
+            {
+                TryRunPass((src, dst) => EffectDrawing.ApplyMotionBlurPass(
+                    source: src,
+                    destination: dst,
+                    worldCenter: _nineLivesActive.PlayerWorldCenter,
+                    velocityUV: _nineLivesActive.VelocityUv,
+                    motionStrength: _nineLivesActive.MotionBlurStrength,
+                    radialStrength: _nineLivesActive.RadialBlurStrength
+                ));
+            }
+
+            // 5g. BlackFlash
             if (_blackFlash.Active)
             {
-                RenderTarget2D blackFlashBuffer = outputTarget == screenTarget1 ? screenTarget2 : screenTarget1;
                 float progress = _blackFlash.Age / (float)_blackFlash.MaxAge;
-
-                if (EffectDrawing.ApplyBlackFlashPass(
-                    source: outputTarget,
-                    destination: blackFlashBuffer,
+                TryRunPass((src, dst) => EffectDrawing.ApplyBlackFlashPass(
+                    source: src,
+                    destination: dst,
                     worldCenter: _blackFlash.WorldCenter,
                     progress: progress,
                     intensity: _blackFlash.Intensity,
-                    angle: _blackFlash.Angle))
-                {
-                    outputTarget = blackFlashBuffer;
-                }
+                    angle: _blackFlash.Angle
+                ));
             }
 
-            // 6. Визуальная плата (затемнение периферии как ограничение обзора)
+            // 6a. Виньетка слепой зоны и мягкая вспышка экрана (на весь размер буфера без обрезки при зуме)
             if (_blindspotIntensity > 0.01f)
             {
-                gd.SetRenderTarget(outputTarget);
-                DrawBlindspotVignette(sb, screenOffset);
+                gd.SetRenderTarget(currentSource);
+                DrawBlindspotVignette(sb, currentSource.Width, currentSource.Height);
             }
 
             float flashEnv = GetSoftFlashEnvelope();
@@ -868,6 +998,7 @@ namespace helluvia01.Content.Graphics
                 Texture2D pixel = TextureAssets.MagicPixel.Value;
                 Texture2D bloom = EffectDrawing.SoftBloomCircle;
 
+                gd.SetRenderTarget(currentSource);
                 sb.Begin(
                     SpriteSortMode.Deferred,
                     BlendState.AlphaBlend,
@@ -878,15 +1009,15 @@ namespace helluvia01.Content.Graphics
 
                 sb.Draw(
                     pixel,
-                    new Rectangle(0, 0, Main.screenWidth, Main.screenHeight),
+                    new Rectangle(0, 0, currentSource.Width, currentSource.Height),
                     EffectDrawing.Emission(_softFlashColor, alpha * 0.65f)
                 );
 
-                Vector2 screenCenter = new(Main.screenWidth * 0.5f, Main.screenHeight * 0.5f);
-                float maxDim = Math.Max(Main.screenWidth, Main.screenHeight) * 1.15f;
+                Vector2 canvasCenter = new(currentSource.Width * 0.5f, currentSource.Height * 0.5f);
+                float maxDim = Math.Max(currentSource.Width, currentSource.Height) * 1.25f;
                 sb.Draw(
                     bloom,
-                    screenCenter,
+                    canvasCenter,
                     null,
                     EffectDrawing.Emission(_softFlashColor, alpha * 0.75f),
                     0f,
@@ -898,24 +1029,56 @@ namespace helluvia01.Content.Graphics
 
                 sb.End();
             }
-            RenderTarget2D nuclearBuffer = outputTarget == screenTarget1 ? screenTarget2 : screenTarget1;
-            if (_nuclearBwIntensity > 0.004f && EffectDrawing.ApplyNuclearBwPass(
-                source: outputTarget,
-                destination: nuclearBuffer,
-                worldCenter: _nuclearBwCenter,
-                intensity: _nuclearBwIntensity,
-                contrast: _nuclearBwContrast,
-                flashBoost: _nuclearBwFlashBoost,
-                invert: _nuclearBwInvert))
+
+            // 6b. PixelSort ПОВЕРХ всего (размазывает сцену, лучи, вспышки и клубы тумана)
+            float effectiveSortIntensity = _pixelSortIntensity;
+            Vector2 effectiveSortCenter = _pixelSortWorldCenter;
+            float effectiveSortAngle = _pixelSortAngle;
+            float effectiveSortThreshold = _pixelSortThreshold;
+            float effectiveSortStreak = _pixelSortStreak;
+
+            if (_nineLivesActive.Active && _nineLivesActive.PixelSortIntensity > effectiveSortIntensity)
             {
-                outputTarget = nuclearBuffer;
+                effectiveSortIntensity = _nineLivesActive.PixelSortIntensity;
+                effectiveSortCenter = _nineLivesActive.PlayerWorldCenter;
+                effectiveSortAngle = _nineLivesActive.PixelSortAngle;
+                effectiveSortThreshold = _nineLivesActive.PixelSortThresholdLow;
+                effectiveSortStreak = _nineLivesActive.PixelSortStreak;
             }
+
+            if (effectiveSortIntensity > 0.004f)
+            {
+                TryRunPass((src, dst) => EffectDrawing.ApplyPixelSortPass(
+                    source: src,
+                    destination: dst,
+                    worldCenter: effectiveSortCenter,
+                    intensity: effectiveSortIntensity,
+                    angle: effectiveSortAngle,
+                    threshold: effectiveSortThreshold,
+                    streakLength: effectiveSortStreak
+                ));
+            }
+
+            // 6c. Жёсткий ЧБ ПОВЕРХ тумана и PixelSort
+            if (_nuclearBwIntensity > 0.004f)
+            {
+                TryRunPass((src, dst) => EffectDrawing.ApplyNuclearBwPass(
+                    source: src,
+                    destination: dst,
+                    worldCenter: _nuclearBwCenter,
+                    intensity: _nuclearBwIntensity,
+                    contrast: _nuclearBwContrast,
+                    flashBoost: _nuclearBwFlashBoost,
+                    invert: _nuclearBwInvert
+                ));
+            }
+
             if (_pureInvertTicks > 0)
             {
-                gd.SetRenderTarget(outputTarget);
+                gd.SetRenderTarget(currentSource);
                 sb.Begin(SpriteSortMode.Immediate, InvertScreenBlend, SamplerState.PointClamp,
                     DepthStencilState.None, RasterizerState.CullNone);
-                sb.Draw(TextureAssets.MagicPixel.Value, new Rectangle(0, 0, outputTarget.Width, outputTarget.Height), Color.White);
+                sb.Draw(TextureAssets.MagicPixel.Value, new Rectangle(0, 0, currentSource.Width, currentSource.Height), Color.White);
                 sb.End();
             }
 
@@ -924,48 +1087,23 @@ namespace helluvia01.Content.Graphics
             gd.Clear(clearColor);
             sb.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.LinearClamp,
                 DepthStencilState.None, RasterizerState.CullNone);
-            sb.Draw(outputTarget, Vector2.Zero, Color.White);
+            sb.Draw(currentSource, Vector2.Zero, Color.White);
             sb.End();
         }
-
-        private static void DrawGenericImpactOverlay(SpriteBatch sb, Matrix targetTransform, int canvasWidth, int canvasHeight)
+        private static void DrawBlindspotVignette(SpriteBatch sb, int canvasWidth, int canvasHeight)
         {
+            Texture2D bloom = EffectDrawing.SoftBloomCircle;
             Texture2D pixel = TextureAssets.MagicPixel.Value;
-            Rectangle fullScreen = new(0, 0, canvasWidth, canvasHeight);
-            Color invertTint = _impactFrameTicks >= 3 ? Color.White : new Color(255, 75, 95);
+            Vector2 center = new(canvasWidth * 0.5f, canvasHeight * 0.5f);
+            float maxDim = Math.Max(canvasWidth, canvasHeight) * 1.35f;
 
-            sb.Begin(SpriteSortMode.Immediate, InvertScreenBlend, SamplerState.PointClamp,
+            // Рисуем без screenOffset на весь размер RenderTarget2D (включая offScreenRange при отдалении камеры)
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
                 DepthStencilState.None, RasterizerState.CullNone);
-            sb.Draw(pixel, fullScreen, invertTint);
-            sb.End();
-
-            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
-                DepthStencilState.None, RasterizerState.CullNone, null, targetTransform);
-
-            Texture2D bloom = EffectDrawing.SoftBloomCircle;
-            Vector2 epiScreen = _impactEpicenter - Main.screenPosition;
-            sb.Draw(
-                bloom, epiScreen, null,
-                EffectDrawing.Surface(new Color(10, 0, 3), 0.96f),
-                0f, bloom.Size() * 0.5f, 340f / bloom.Width,
-                SpriteEffects.None, 0f
-            );
-
-            sb.End();
-        }
-
-        private static void DrawBlindspotVignette(SpriteBatch sb, Matrix screenOffset)
-        {
-            Texture2D bloom = EffectDrawing.SoftBloomCircle;
-            Texture2D pixel = TextureAssets.MagicPixel.Value;
-            Vector2 center = new(Main.screenWidth * 0.5f, Main.screenHeight * 0.5f);
-
-            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
-                DepthStencilState.None, RasterizerState.CullNone, null, screenOffset);
 
             sb.Draw(
                 pixel,
-                new Rectangle(-8, -8, Main.screenWidth + 16, Main.screenHeight + 16),
+                new Rectangle(0, 0, canvasWidth, canvasHeight),
                 Color.Black * (_blindspotIntensity * 0.34f)
             );
 
@@ -976,7 +1114,7 @@ namespace helluvia01.Content.Graphics
                 EffectDrawing.Surface(new Color(8, 0, 2), _blindspotIntensity * 0.45f),
                 0f,
                 bloom.Size() * 0.5f,
-                (Main.screenWidth * 1.15f) / bloom.Width,
+                maxDim / bloom.Width,
                 SpriteEffects.None,
                 0f
             );

@@ -917,7 +917,8 @@ public sealed class PerkSelectionUISystem : ModSystem
                 cardX = Math.Max(12, panelRect.X - CardWidth - previewGap);
 
             int dynamicH = CustomTooltipRenderer.MeasureCardHeight(hoveredCodexPerk.DisplayName, profile, CardWidth, CardHeight);
-            int cardY = Math.Clamp(panelRect.Y + 12, 16, Main.screenHeight - dynamicH - 16);
+            int maxCardY = Math.Max(16, Main.screenHeight - dynamicH - 16);
+            int cardY = Math.Clamp(panelRect.Y + 12, 16, maxCardY);
             CustomTooltipRenderer.DrawCustomCard(new Rectangle(cardX, cardY, CardWidth, dynamicH), hoveredCodexPerk.DisplayName, profile, hoverGlow: 0.85f);
         }
     }
@@ -1207,7 +1208,8 @@ public sealed class PerkSelectionUISystem : ModSystem
                 cardX = Math.Max(12, panelRect.X - CardWidth - previewGap);
 
             int dynamicH = CustomTooltipRenderer.MeasureCardHeight(hoveredCovenant.DisplayName, profile, CardWidth, CardHeight);
-            int cardY = Math.Clamp(panelRect.Y + 12, 16, Main.screenHeight - dynamicH - 16);
+            int maxCardY = Math.Max(16, Main.screenHeight - dynamicH - 16);
+            int cardY = Math.Clamp(panelRect.Y + 12, 16, maxCardY);
             CustomTooltipRenderer.DrawCustomCard(new Rectangle(cardX, cardY, CardWidth, dynamicH), hoveredCovenant.DisplayName, profile, hoverGlow: 0.90f);
         }
     }

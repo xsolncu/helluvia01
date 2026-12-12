@@ -5,6 +5,7 @@ using helluvia01.Content.Particles;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.Audio;
+using Terraria.GameContent.ItemDropRules;
 using Terraria.ID;
 using Terraria.ModLoader;
 
@@ -160,6 +161,32 @@ public sealed class CovenantGlobalNPC : GlobalNPC
         }
     }
 
+    public override void OnKill(NPC npc)
+    {
+        if (Main.dedServ || npc.value <= 0f)
+            return;
+
+        Player? owner = FindNearestPlayerWithMidas(npc.Center, out int stacks);
+        if (owner == null || stacks <= 0)
+            return;
+
+        float hpRatio = TheMidasPact.GetHpRatio(owner);
+        float coinMult = TheMidasPact.ComputeCoinDropMultiplier(hpRatio, TheMidasPact.GetRankScale(stacks));
+
+        // Базовые монеты Terraria уже выпадут в ModifyNPCLoot/OnKill; здесь добавляем/корректируем
+        // бонусную или штрафную дельту через физический спавн монет с лёгким золотым откликом.
+        float deltaFactor = coinMult - 1f;
+        if (Math.Abs(deltaFactor) < 0.02f)
+            return;
+
+        long baseCopper = (long)Math.Max(0f, npc.value);
+        long bonusCopper = (long)(baseCopper * deltaFactor);
+        if (bonusCopper > 0L)
+        {
+            TheMidasPact.SpawnBonusCoinsAt(npc.getRect(), npc.GetSource_Loot(), bonusCopper);
+        }
+    }
+
     private static bool IsAnySanctuaryContaining(Vector2 worldPos)
     {
         for (int i = 0; i < Main.maxPlayers; i++)
@@ -173,6 +200,29 @@ public sealed class CovenantGlobalNPC : GlobalNPC
 
     public override void EditSpawnRate(Player player, ref int spawnRate, ref int maxSpawns)
     {
+        // Приоритетная логика The Midas Pact:
+        // при HP <= 35% спавн полностью останавливается; при 100% HP разгоняется до 9x.
+        if (player.active && !player.dead && player.TryGetModPlayer(out PerkPlayer midasPp))
+        {
+            int midasStacks = midasPp.GetStacks(nameof(TheMidasPact));
+            if (midasStacks > 0)
+            {
+                float hpRatio = TheMidasPact.GetHpRatio(player);
+                float midasMult = TheMidasPact.ComputeEnemySpawnMultiplier(hpRatio, TheMidasPact.GetRankScale(midasStacks));
+
+                if (midasMult <= 0.001f || hpRatio <= TheMidasPact.SpawnStopHpRatio)
+                {
+                    spawnRate = int.MaxValue;
+                    maxSpawns = 0;
+                    return;
+                }
+
+                spawnRate = Math.Max(1, (int)(spawnRate / midasMult));
+                maxSpawns = Math.Min(250, Math.Max(1, (int)(maxSpawns * Math.Min(midasMult, 5.0f))));
+                return;
+            }
+        }
+
         if (!player.TryGetModPlayer(out PerkPlayer pp) || pp.ActiveDiabolicalProfile is not { } cfg)
             return;
 
@@ -182,6 +232,35 @@ public sealed class CovenantGlobalNPC : GlobalNPC
         float mult = Math.Max(1f, cfg.SpawnRateMultiplier);
         spawnRate = Math.Max(1, (int)(spawnRate / mult));
         maxSpawns = Math.Min(cfg.MaxSpawnsCap, (int)(maxSpawns * mult));
+    }
+
+    private static Player? FindNearestPlayerWithMidas(Vector2 worldPos, out int stacks)
+    {
+        Player? best = null;
+        int bestStacks = 0;
+        float bestDistSq = 2400f * 2400f;
+
+        for (int i = 0; i < Main.maxPlayers; i++)
+        {
+            Player p = Main.player[i];
+            if (!p.active || p.dead || !p.TryGetModPlayer(out PerkPlayer pp))
+                continue;
+
+            int s = pp.GetStacks(nameof(TheMidasPact));
+            if (s <= 0)
+                continue;
+
+            float dSq = Vector2.DistanceSquared(p.Center, worldPos);
+            if (dSq < bestDistSq)
+            {
+                bestDistSq = dSq;
+                best = p;
+                bestStacks = s;
+            }
+        }
+
+        stacks = bestStacks;
+        return best;
     }
 
     private static bool AnyBossAlive()

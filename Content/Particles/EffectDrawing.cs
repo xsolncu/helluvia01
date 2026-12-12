@@ -314,6 +314,10 @@ public static class EffectDrawing
     public static Effect? AbyssWindowShader => GetShader("helluvia01/Content/Effects/AbyssWindow");
     public static Effect? VolumetricRaysShader => GetShader("helluvia01/Content/Effects/VolumetricRays");
     public static Effect? UnstableHolyLightShader => GetShader("helluvia01/Content/Effects/UnstableHolyLight");
+    public static Effect? GlowDarksShader => GetShader("helluvia01/Content/Effects/GlowDarks");
+    public static Effect? EdgeRaysShader => GetShader("helluvia01/Content/Effects/EdgeRays");
+    public static Effect? MotionBlurShader => GetShader("helluvia01/Content/Effects/MotionBlur");
+    public static Effect? VolumetricBlackFogShader => GetShader("helluvia01/Content/Effects/VolumetricBlackFog");
 
     private static Effect? _seraphicRiftShader;
     public static Effect? FisheyeShader => GetShader("helluvia01/Content/Effects/FisheyeWarp");
@@ -6641,11 +6645,14 @@ private static Texture2D CreateSapphireRayBurstTexture(int size)
         }
 
         // 4. ЧЁРНАЯ ДЫРА В ЦЕНТРЕ (тики 18..58)
-        if (ageTicks >= 18 && ageTicks <= 58)
+        if (ageTicks >= 18 && ageTicks <= 56)
         {
-            float bhT = (ageTicks - 18) / 40f;
+            float bhT = (ageTicks - 18) / 38f;
+            float implosionT = Math.Clamp((bhT - 0.82f) / 0.18f, 0f, 1f);
+            float collapseShrink = 1f - MathHelper.SmoothStep(0f, 0.88f, implosionT);
+
             float bhIntensity = MathF.Sin(Math.Clamp(bhT, 0f, 1f) * MathHelper.Pi);
-            float collapseDiam = MathHelper.Lerp(210f, 490f * powerRatio, MathF.Sin(bhT * MathHelper.PiOver2));
+            float collapseDiam = MathHelper.Lerp(210f, 510f * powerRatio, MathF.Sin(bhT * MathHelper.PiOver2)) * collapseShrink;
 
             DrawAccretionVortex(
                 worldCenter: epicenterWorld,
@@ -6666,5 +6673,401 @@ private static Texture2D CreateSapphireRayBurstTexture(int size)
                 tint: Color.White * bhIntensity
             );
         }
+    }
+    public static void DrawSupernovaCrispStar(
+        SpriteBatch sb,
+        Vector2 epicenterWorld,
+        int ageTicks,
+        float powerRatio,
+        float opacity = 1f)
+    {
+        if (Main.dedServ || ageTicks < 6 || ageTicks > 26 || opacity <= 0.01f)
+            return;
+
+        Vector2 screenCenter = epicenterWorld - Main.screenPosition;
+        float time = Main.GlobalTimeWrappedHourly;
+
+        Color pitchBlack = new(6, 0, 2);
+        Color darkCrimson = new(22, 2, 8);
+        Color vividCrimson = new(245, 22, 56);
+        Color hotCoral = new(255, 95, 85);
+        Color pureWhite = new(255, 252, 250);
+
+        Texture2D starRay = PointedStarRay;
+        Vector2 starOrigin = starRay.Size() * 0.5f;
+
+        float starT = (ageTicks - 6) / 20f;
+        float growEase = 1f - MathF.Pow(1f - Math.Clamp(starT / 0.34f, 0f, 1f), 3.4f);
+        float starFade = (starT < 0.78f
+            ? 1f
+            : 1f - MathHelper.SmoothStep(0f, 1f, (starT - 0.78f) / 0.22f)) * opacity;
+
+        float spinRot = starT * MathHelper.Pi * 1.15f;
+        float mainSpan = MathHelper.Lerp(72f, 745f * powerRatio, growEase);
+        float diagSpan = mainSpan * 0.56f;
+        float blackShift = MathHelper.SmoothStep(0f, 1f, Math.Clamp((starT - 0.62f) / 0.23f, 0f, 1f));
+
+        // Внешняя звезда (в конце чернеет с багровым контуром)
+        for (int k = 0; k < 2; k++)
+        {
+            float ang = spinRot + k * MathHelper.PiOver2;
+            float thick = MathHelper.Lerp(24f, 68f, growEase) * starFade;
+            Vector2 sScale = new(mainSpan / starRay.Width, thick / starRay.Height);
+
+            sb.Draw(starRay, screenCenter, null, Surface(darkCrimson, 0.88f * starFade),
+                ang, starOrigin, sScale * new Vector2(1.04f, 1.44f), SpriteEffects.None, 0f);
+            sb.Draw(starRay, screenCenter, null, Emission(vividCrimson, 1.0f * starFade),
+                ang, starOrigin, sScale, SpriteEffects.None, 0f);
+
+            if (blackShift > 0.02f)
+            {
+                sb.Draw(starRay, screenCenter, null, Surface(pitchBlack, 0.98f * blackShift * starFade),
+                    ang, starOrigin, sScale * new Vector2(0.95f, 0.82f), SpriteEffects.None, 0f);
+            }
+            else
+            {
+                sb.Draw(starRay, screenCenter, null, Emission(pureWhite, 1.0f * starFade * (1f - blackShift)),
+                    ang, starOrigin, sScale * new Vector2(0.90f, 0.45f), SpriteEffects.None, 0f);
+            }
+        }
+
+        for (int k = 0; k < 2; k++)
+        {
+            float ang = spinRot + MathHelper.PiOver4 + k * MathHelper.PiOver2;
+            float thick = MathHelper.Lerp(14f, 38f, growEase) * starFade;
+            Vector2 dScale = new(diagSpan / starRay.Width, thick / starRay.Height);
+
+            sb.Draw(starRay, screenCenter, null, Emission(hotCoral, 0.92f * starFade),
+                ang, starOrigin, dScale, SpriteEffects.None, 0f);
+
+            if (blackShift > 0.02f)
+            {
+                sb.Draw(starRay, screenCenter, null, Surface(pitchBlack, 0.96f * blackShift * starFade),
+                    ang, starOrigin, dScale * new Vector2(0.92f, 0.78f), SpriteEffects.None, 0f);
+            }
+            else
+            {
+                sb.Draw(starRay, screenCenter, null, Emission(pureWhite, 0.96f * starFade * (1f - blackShift)),
+                    ang, starOrigin, dScale * new Vector2(0.84f, 0.38f), SpriteEffects.None, 0f);
+            }
+        }
+
+        // Быстро вращающаяся белая звезда в центре чёрной звезды
+        if (blackShift > 0.05f)
+        {
+            float fastInnerRot = -spinRot * 4.4f - time * 18f;
+            float innerSpan = mainSpan * 0.44f * (0.75f + 0.25f * blackShift);
+            float innerThick = MathHelper.Lerp(14f, 28f, blackShift) * starFade;
+
+            for (int k = 0; k < 2; k++)
+            {
+                float ang = fastInnerRot + k * MathHelper.PiOver2;
+                Vector2 iScale = new(innerSpan / starRay.Width, innerThick / starRay.Height);
+
+                sb.Draw(starRay, screenCenter, null, Emission(vividCrimson, 0.90f * blackShift * starFade),
+                    ang, starOrigin, iScale * new Vector2(1.06f, 1.35f), SpriteEffects.None, 0f);
+                sb.Draw(starRay, screenCenter, null, Emission(pureWhite, 1.0f * blackShift * starFade),
+                    ang, starOrigin, iScale, SpriteEffects.None, 0f);
+            }
+
+            for (int k = 0; k < 2; k++)
+            {
+                float ang = fastInnerRot + MathHelper.PiOver4 + k * MathHelper.PiOver2;
+                Vector2 iDiagScale = new((innerSpan * 0.62f) / starRay.Width, (innerThick * 0.62f) / starRay.Height);
+
+                sb.Draw(starRay, screenCenter, null, Emission(pureWhite, 0.95f * blackShift * starFade),
+                    ang, starOrigin, iDiagScale, SpriteEffects.None, 0f);
+            }
+        }
+    }
+    public static void DrawProceduralNinePointStar(
+            SpriteBatch sb,
+            Vector2 screenCenter,
+            float spinAngle,
+            int brokenRayMask,
+            float scale = 1.0f,
+            bool isLastStand = false)
+        {
+            const int pointCount = 9;
+            float time = Main.GlobalTimeWrappedHourly;
+
+            Color pitchBlack = new(5, 0, 2);
+            Color darkCrimson = new(115, 8, 24);
+            Color vividCrimson = new(245, 22, 56);
+            Color pureWhite = new(255, 250, 252);
+
+            Texture2D bloom = SoftBloomCircle;
+            Texture2D ray = PointedStarRay;
+            Texture2D ribbon = SoftBeamRibbon;
+            Vector2 rayOrigin = ray.Size() * 0.5f;
+
+            // 1. Тёмная дымчатая аура за звездой
+            float auraSize = (isLastStand ? 136f : 104f) * scale;
+            sb.Draw(bloom, screenCenter, null, Surface(pitchBlack, 0.78f),
+                0f, bloom.Size() * 0.5f, auraSize / bloom.Width, SpriteEffects.None, 0f);
+            sb.Draw(bloom, screenCenter, null, Emission(isLastStand ? pureWhite : darkCrimson, isLastStand ? 0.52f : 0.34f),
+                0f, bloom.Size() * 0.5f, (auraSize * 0.72f) / bloom.Width, SpriteEffects.None, 0f);
+
+            // Вычисляем вершины внутренних впадин и кончиков 9-конечной звезды
+            Span<Vector2> outerTips = stackalloc Vector2[pointCount];
+            Span<Vector2> innerValleys = stackalloc Vector2[pointCount];
+            float step = MathHelper.TwoPi / pointCount;
+
+            for (int k = 0; k < pointCount; k++)
+            {
+                float tipAngle = spinAngle - MathHelper.PiOver2 + k * step;
+                float valleyAngle = tipAngle + step * 0.5f;
+                bool broken = (brokenRayMask & (1 << k)) != 0;
+
+                float tipDist = (broken ? 14f : (isLastStand ? 68f : 56f)) * scale;
+                float valleyDist = (isLastStand ? 20f : 16f) * scale;
+
+                outerTips[k] = screenCenter + tipAngle.ToRotationVector2() * tipDist;
+                innerValleys[k] = screenCenter + valleyAngle.ToRotationVector2() * valleyDist;
+            }
+
+            // 2. Внутренний острый каркас звезды (пересекающиеся грани нонаграммы {9/4})
+            for (int k = 0; k < pointCount; k++)
+            {
+                bool brokenA = (brokenRayMask & (1 << k)) != 0;
+                int nextIdx = (k + 4) % pointCount;
+                bool brokenB = (brokenRayMask & (1 << nextIdx)) != 0;
+                if (brokenA || brokenB)
+                    continue;
+
+                Vector2 a = Vector2.Lerp(screenCenter, outerTips[k], 0.56f);
+                Vector2 b = Vector2.Lerp(screenCenter, outerTips[nextIdx], 0.56f);
+                Vector2 diff = b - a;
+                float chordLen = diff.Length();
+                if (chordLen > 2f)
+                {
+                    float chordRot = diff.ToRotation();
+                    Vector2 chordMid = (a + b) * 0.5f;
+                    sb.Draw(ribbon, chordMid, null, Surface(pitchBlack, 0.92f),
+                        chordRot, ribbon.Size() * 0.5f, new Vector2(chordLen / ribbon.Width, (6.5f * scale) / ribbon.Height), SpriteEffects.None, 0f);
+                    sb.Draw(ribbon, chordMid, null, Emission(vividCrimson, 0.72f),
+                        chordRot, ribbon.Size() * 0.5f, new Vector2(chordLen / ribbon.Width, (3.2f * scale) / ribbon.Height), SpriteEffects.None, 0f);
+                }
+            }
+
+            // 3. Девять широких клиновидных лучей от самого центра
+            for (int k = 0; k < pointCount; k++)
+            {
+                bool isBroken = (brokenRayMask & (1 << k)) != 0;
+                float angle = spinAngle - MathHelper.PiOver2 + k * step;
+                Vector2 dir = angle.ToRotationVector2();
+                float pulse = 0.94f + 0.06f * MathF.Sin(time * 9f + k * 1.3f);
+
+                if (!isBroken)
+                {
+                    float bladeLen = (isLastStand ? 68f : 56f) * scale * pulse;
+                    float baseThick = (isLastStand ? 22f : 18f) * scale;
+                    Vector2 bladeCenter = screenCenter + dir * (bladeLen * 0.46f);
+
+                    // Чёрный контур клинка
+                    sb.Draw(ray, bladeCenter, null, Surface(pitchBlack, 0.98f),
+                        angle, rayOrigin, new Vector2((bladeLen * 1.05f) / ray.Width, (baseThick * 1.38f) / ray.Height), SpriteEffects.None, 0f);
+                    // Багровое тело луча
+                    sb.Draw(ray, bladeCenter, null, Emission(vividCrimson, 1.0f),
+                        angle, rayOrigin, new Vector2(bladeLen / ray.Width, baseThick / ray.Height), SpriteEffects.None, 0f);
+                    // Острая бело-алая сердцевина
+                    sb.Draw(ray, bladeCenter, null, Emission(isLastStand ? pureWhite : new Color(255, 195, 205), 0.96f),
+                        angle, rayOrigin, new Vector2((bladeLen * 0.78f) / ray.Width, (baseThick * 0.34f) / ray.Height), SpriteEffects.None, 0f);
+                }
+                else
+                {
+                    // Обугленный короткий обломок у самого центра
+                    float stubLen = 15f * scale;
+                    float stubThick = 11f * scale;
+                    Vector2 stubCenter = screenCenter + dir * (stubLen * 0.42f);
+
+                    sb.Draw(ray, stubCenter, null, Surface(pitchBlack, 0.98f),
+                        angle, rayOrigin, new Vector2(stubLen / ray.Width, stubThick / ray.Height), SpriteEffects.None, 0f);
+                    sb.Draw(ray, stubCenter, null, Emission(darkCrimson, 0.42f),
+                        angle, rayOrigin, new Vector2((stubLen * 0.72f) / ray.Width, (stubThick * 0.38f) / ray.Height), SpriteEffects.None, 0f);
+                }
+            }
+
+            // 4. Глубокие чёрные впадины между лучами, формирующие резкий силуэт звезды
+            for (int k = 0; k < pointCount; k++)
+            {
+                sb.Draw(bloom, innerValleys[k], null, Surface(pitchBlack, 0.92f),
+                    0f, bloom.Size() * 0.5f, (12f * scale) / bloom.Width, SpriteEffects.None, 0f);
+            }
+
+            // 5. Центральное пустотное ядро с алой кромкой
+            float coreDiam = (isLastStand ? 22f : 18f) * scale;
+            sb.Draw(bloom, screenCenter, null, Emission(isLastStand ? pureWhite : vividCrimson, 0.95f),
+                0f, bloom.Size() * 0.5f, (coreDiam * 1.28f) / bloom.Width, SpriteEffects.None, 0f);
+            sb.Draw(bloom, screenCenter, null, Surface(pitchBlack, 1.0f),
+                0f, bloom.Size() * 0.5f, coreDiam / bloom.Width, SpriteEffects.None, 0f);
+        }
+        private static Vector2 WorldToRenderTargetUV(RenderTarget2D target, Vector2 worldCenter)
+    {
+        float padX = (target.Width - Main.screenWidth) * 0.5f;
+        float padY = (target.Height - Main.screenHeight) * 0.5f;
+        Vector2 screenPos = Vector2.Transform(worldCenter - Main.screenPosition, Main.GameViewMatrix.TransformationMatrix);
+
+        return new Vector2(
+            (screenPos.X + padX) / Math.Max(1f, target.Width),
+            (screenPos.Y + padY) / Math.Max(1f, target.Height)
+        );
+    }
+
+    public static bool ApplyGlowDarksPass(
+        RenderTarget2D source,
+        RenderTarget2D destination,
+        float intensity,
+        float threshold = 0.45f,
+        float radius = 8.0f,
+        Color? darkTint = null)
+    {
+        if (Main.dedServ || intensity <= 0.003f)
+            return false;
+
+        Effect? shader = GlowDarksShader;
+        if (shader == null)
+            return false;
+
+        GraphicsDevice gd = Main.instance.GraphicsDevice;
+        SpriteBatch sb = Main.spriteBatch;
+
+        gd.SetRenderTarget(destination);
+        gd.Clear(Color.Black);
+
+        shader.Parameters["uResolution"]?.SetValue(new Vector2(source.Width, source.Height));
+        shader.Parameters["uIntensity"]?.SetValue(intensity);
+        shader.Parameters["uThreshold"]?.SetValue(threshold);
+        shader.Parameters["uRadius"]?.SetValue(radius);
+        shader.Parameters["uDarkTint"]?.SetValue((darkTint ?? new Color(18, 2, 5)).ToVector3());
+
+        sb.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.LinearClamp,
+            DepthStencilState.None, RasterizerState.CullNone, shader);
+        sb.Draw(source, Vector2.Zero, Color.White);
+        sb.End();
+
+        return true;
+    }
+
+    public static bool ApplyEdgeRaysPass(
+        RenderTarget2D source,
+        RenderTarget2D destination,
+        Vector2 worldCenter,
+        float intensity,
+        float threshold = 0.08f,
+        float rayLength = 0.08f,
+        Color? rayColor = null)
+    {
+        if (Main.dedServ || intensity <= 0.003f)
+            return false;
+
+        Effect? shader = EdgeRaysShader;
+        if (shader == null)
+            return false;
+
+        GraphicsDevice gd = Main.instance.GraphicsDevice;
+        SpriteBatch sb = Main.spriteBatch;
+
+        gd.SetRenderTarget(destination);
+        gd.Clear(Color.Black);
+
+        shader.Parameters["uResolution"]?.SetValue(new Vector2(source.Width, source.Height));
+        shader.Parameters["uCenterUV"]?.SetValue(WorldToRenderTargetUV(source, worldCenter));
+        shader.Parameters["uIntensity"]?.SetValue(intensity);
+        shader.Parameters["uThreshold"]?.SetValue(threshold);
+        shader.Parameters["uRayLength"]?.SetValue(rayLength);
+        shader.Parameters["uRayColor"]?.SetValue((rayColor ?? new Color(220, 20, 48)).ToVector3());
+
+        sb.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.LinearClamp,
+            DepthStencilState.None, RasterizerState.CullNone, shader);
+        sb.Draw(source, Vector2.Zero, Color.White);
+        sb.End();
+
+        return true;
+    }
+
+    public static bool ApplyMotionBlurPass(
+        RenderTarget2D source,
+        RenderTarget2D destination,
+        Vector2 worldCenter,
+        Vector2 velocityUV,
+        float motionStrength = 1.0f,
+        float radialStrength = 0.0f)
+    {
+        if (Main.dedServ || (motionStrength <= 0.003f && radialStrength <= 0.003f))
+            return false;
+
+        Effect? shader = MotionBlurShader;
+        if (shader == null)
+            return false;
+
+        GraphicsDevice gd = Main.instance.GraphicsDevice;
+        SpriteBatch sb = Main.spriteBatch;
+
+        gd.SetRenderTarget(destination);
+        gd.Clear(Color.Black);
+
+        shader.Parameters["uCenterUV"]?.SetValue(WorldToRenderTargetUV(source, worldCenter));
+        shader.Parameters["uVelocityUV"]?.SetValue(velocityUV);
+        shader.Parameters["uMotionStrength"]?.SetValue(motionStrength);
+        shader.Parameters["uRadialStrength"]?.SetValue(radialStrength);
+
+        sb.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.LinearClamp,
+            DepthStencilState.None, RasterizerState.CullNone, shader);
+        sb.Draw(source, Vector2.Zero, Color.White);
+        sb.End();
+
+        return true;
+    }
+
+    public static bool ApplyVolumetricBlackFogPass(
+        RenderTarget2D source,
+        RenderTarget2D destination,
+        Vector2 worldCenter,
+        float density,
+        float turbulence = 0.75f,
+        float clearRadius = 0.25f,
+        float heartWaveRadius = 0f,
+        float heartWaveWidth = 0.11f,
+        float heartWaveGlow = 0f,
+        Color? darkColor = null,
+        Color? scatterColor = null)
+    {
+        if (Main.dedServ || density <= 0.003f)
+            return false;
+
+        Effect? shader = VolumetricBlackFogShader;
+        if (shader == null)
+            return false;
+
+        GraphicsDevice gd = Main.instance.GraphicsDevice;
+        SpriteBatch sb = Main.spriteBatch;
+
+        float padX = (source.Width - Main.screenWidth) * 0.5f;
+        float padY = (source.Height - Main.screenHeight) * 0.5f;
+
+        gd.SetRenderTarget(destination);
+        gd.Clear(Color.Black);
+
+        shader.Parameters["uResolution"]?.SetValue(new Vector2(source.Width, source.Height));
+        shader.Parameters["uScreenPos"]?.SetValue(Main.screenPosition - new Vector2(padX, padY));
+        shader.Parameters["uCenterUV"]?.SetValue(WorldToRenderTargetUV(source, worldCenter));
+        shader.Parameters["uTime"]?.SetValue(Main.GlobalTimeWrappedHourly);
+
+        shader.Parameters["uDensity"]?.SetValue(density);
+        shader.Parameters["uTurbulence"]?.SetValue(turbulence);
+        shader.Parameters["uClearRadius"]?.SetValue(clearRadius);
+        shader.Parameters["uHeartWaveRadius"]?.SetValue(heartWaveRadius);
+        shader.Parameters["uHeartWaveWidth"]?.SetValue(heartWaveWidth);
+        shader.Parameters["uHeartWaveGlow"]?.SetValue(heartWaveGlow);
+        shader.Parameters["uDarkColor"]?.SetValue((darkColor ?? new Color(3, 1, 3)).ToVector3());
+        shader.Parameters["uScatterColor"]?.SetValue((scatterColor ?? new Color(135, 14, 34)).ToVector3());
+
+        sb.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.LinearClamp,
+            DepthStencilState.None, RasterizerState.CullNone, shader);
+        sb.Draw(source, Vector2.Zero, Color.White);
+        sb.End();
+
+        return true;
     }
 }
