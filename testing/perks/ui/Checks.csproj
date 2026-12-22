@@ -5,7 +5,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../../Content/UI/CodexInteraction.cs" Condition="Exists('../../../Content/UI/CodexInteraction.cs')" />
-    <Compile Include="../../../Content/UI/CodexLayout.cs" Condition="Exists('../../../Content/UI/CodexLayout.cs')" />
+    <Compile Include="../../../Content/UI/CodexInteraction.cs" Link="CodexInteraction.cs" />
   </ItemGroup>
 </Project>

@@ -21,8 +21,13 @@ static class Cases
         Console.WriteLine($"PASS {label}");
     }
 
-    static void Main()
+    static void Main(string[] args)
     {
+        if (args is ["--stress"])
+        {
+            StressChecks.Run();
+            return;
+        }
         var values = new WandPactStats { Enabled = WandPactMark.Primer, PrimerDiscount = .2f, PrimerDelay = 3f };
         var engine = Engine(SpellId.SpeedUp, SpellId.DamagePlus, SpellId.SparkBolt, SpellId.SparkBolt);
         var baseline = Engine(SpellId.SpeedUp, SpellId.DamagePlus, SpellId.SparkBolt, SpellId.SparkBolt);

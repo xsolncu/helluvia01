@@ -16,8 +16,6 @@ TownNPCMood: {
 
 oss: {
 	DisplayName: {
-		$parentVal: {
-			$parentVal: Mina The Witch Boss
-		}
+		$parentVal: Mina The Witch Boss
 	}
 }

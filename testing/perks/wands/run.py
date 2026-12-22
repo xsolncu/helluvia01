@@ -1,20 +1,19 @@
 """Compile the actual wand engine, preview and wire in a scratch console project."""
-import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 WAND = ROOT / 'Content/Mechanics/TinkerWands'
 PERKS = ROOT / 'Content/Mechanics/Perks'
-SCRATCH = Path(os.environ['LOCALAPPDATA']) / 'hermes/cache/scratch' if os.name == 'nt' else Path(tempfile.gettempdir())
-with tempfile.TemporaryDirectory(prefix='wand-pacts-', dir=SCRATCH) as temporary:
+with tempfile.TemporaryDirectory(prefix='wand-pacts-') as temporary:
     work = Path(temporary)
-    sources = [HERE / 'Cases.cs', HERE / 'PactHostStubs.cs',
+    sources = [HERE / 'Cases.cs', HERE / 'PactHostStubs.cs', HERE / 'StressChecks.cs',
                PERKS / 'PerkStatPipeline.cs', PERKS / 'PactSealPlayer.cs', PERKS / 'WandSynergy/WandPacts.cs',
-               WAND / 'Engine/WandCastEngine.cs', WAND / 'Projectiles/WandShotWire.cs',
+               WAND / 'Engine/WandCastEngine.cs', WAND / 'Engine/WandGearStats.cs', WAND / 'Projectiles/WandShotWire.cs',
                *(WAND / 'Data').glob('*.cs'),
                *(ROOT / 'Content/UI' / f'WandPreview{name}.cs' for name in ('Timeline', 'Playback', 'Layout'))]
     for source in sources:
@@ -22,4 +21,5 @@ with tempfile.TemporaryDirectory(prefix='wand-pacts-', dir=SCRATCH) as temporary
     csproj = work / 'Checks.csproj'
     csproj.write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>'
                       '<TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup></Project>')
-    raise SystemExit(subprocess.call(['dotnet', 'run', '--project', str(csproj)], cwd=work))
+    raise SystemExit(subprocess.call(
+        ['dotnet', 'run', '--configuration', 'Release', '--project', str(csproj), '--', *sys.argv[1:]], cwd=work))

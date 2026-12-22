@@ -107,8 +107,38 @@ class Cases
         var longCast = Cast(new(Stats with { BaseCastDelayTicks = int.MaxValue }, new[]{DivideBy10, DivideBy10, HeavyShot, SparkBolt}));
         Check(longCast.AppliedCooldownTicks == 3600, "cast timing wrapped or escaped the one-minute limit");
     }
-    static void Main()
+    static void CheckIndividualProjectiles()
     {
+        int checkedSpells = 0;
+        foreach (var spell in SpellRegistry.AllDefinitions.Where(spell => spell.Category == SpellCategory.Projectile))
+        {
+            var payable = new WandCastEngine(Stats, new[] { spell.Id });
+            payable.RestoreResources(Math.Max(0, spell.ManaCost), 0, 0);
+            var result = Cast(payable);
+            var shot = result.Shots.Single();
+            Check(shot.SpellId == spell.Id && shot.BurstCount == spell.BurstCount &&
+                shot.LifetimeTicks == Math.Max(1, spell.BaseLifetimeTicks) && shot.Damage == spell.BaseDamage &&
+                payable.CurrentMana == Math.Max(0, -spell.ManaCost), $"{spell.Id}: standalone cast differs from registry");
+            if (spell.ManaCost > 0)
+            {
+                var poor = new WandCastEngine(Stats, new[] { spell.Id });
+                poor.RestoreResources(spell.ManaCost - .25f, 0, 0);
+                var rejected = Cast(poor);
+                Check(rejected.Shots.Count == 0 && poor.CurrentMana == spell.ManaCost - .25f,
+                    $"{spell.Id}: below exact mana gate, cast emitted or charged mana");
+            }
+            checkedSpells++;
+        }
+        Console.WriteLine($"PASS individual projectile spell cast and mana boundaries: {checkedSpells}");
+    }
+
+    static void Main(string[] args)
+    {
+        if (args is ["--projectile-cards"])
+        {
+            CheckIndividualProjectiles();
+            return;
+        }
         TauSnapshot();
         ModifierMappings();
         AlwaysCastMana();

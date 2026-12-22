@@ -1,0 +1,20 @@
+--- a/Content/Mechanics/Righteousness/AzureAmbushSystem.cs
++++ b/Content/Mechanics/Righteousness/AzureAmbushSystem.cs
+@@ -192,7 +192,7 @@
+ 
+     public static bool TryForceStart(Player target, bool ignoreEnvironmentGuards = false)
+     {
+-        if (IsActive || !target.active || target.dead)
++        if (global::helluvia01.Content.Mechanics.Sanctuary.SanctuaryAccess.Active || IsActive || !target.active || target.dead)
+             return false;
+ 
+         if (!ignoreEnvironmentGuards && !PassesEnvironmentGuards(target))
+@@ -288,7 +288,7 @@
+ 
+     private static void TryRollRandomAmbush()
+     {
+-        if (IsWorldBusyWithBossOrEvent())
++        if (global::helluvia01.Content.Mechanics.Sanctuary.SanctuaryAccess.Active || IsWorldBusyWithBossOrEvent())
+             return;
+ 
+         for (int i = 0; i < Main.maxPlayers; i++)

@@ -20,7 +20,7 @@ class HookChecks
     static void Check(bool ok, string message) { if (!ok) throw new InvalidOperationException(message); }
     // Attach the same two references the loader sets when constructing an item instance.
     // Vanilla IDs let headless hook tests avoid starting mod content discovery.
-    static T Attach<T>(T value, int id) where T : ModItem
+    internal static T Attach<T>(T value, int id) where T : ModItem
     {
         var item = new Item { type = id, stack = 1 };
         typeof(Item).GetProperty("ModItem", Instance).SetValue(item, value);
@@ -35,6 +35,16 @@ class HookChecks
         typeof(Terraria.Program).GetField("SavePath", BindingFlags.Public | BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, args[0]);
         Terraria.Main.dedServ = true;
         typeof(TagSerializer).GetMethod("Register", Instance).Invoke(new BoolTagSerializer(), null);
+        if (args.Length >= 2 && args[1] == "--gameplay")
+        {
+            GameplayChecks.Run(args.Length > 2 ? args[2] : null);
+            return;
+        }
+        if (args.Length >= 2 && args[1] == "--extended")
+        {
+            ExtendedChecks.Run(args.Length > 2 ? args[2] : null);
+            return;
+        }
         var wand = Attach(new CrackedMinesWand(), ItemID.WandofSparking);
         var player = new Player { active = true };
         player.inventory[2] = wand.Item;
