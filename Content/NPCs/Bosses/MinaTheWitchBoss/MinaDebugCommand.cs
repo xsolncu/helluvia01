@@ -10,13 +10,13 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 /// <summary>
 /// Чат-команда быстрого тестирования:
-/// /minaphase <intro|p1|rush|flawless|stagger|p2|fall|constell|starfall|tornado|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]
+/// /minaphase <intro|p1|rush|flawless|stagger|p2|fall|constell|corridor|starfall|wash|tornado|starrain|zambush|cross|rbreak|p3trans|p3act2|p3|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]
 /// </summary>
 public sealed class MinaDebugCommand : ModCommand
 {
     public override CommandType Type => CommandType.World;
     public override string Command => "minaphase";
-    public override string Usage => "/minaphase <intro|p1|rush|flawless|stagger|p2|fall|constell|starfall|tornado|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]";
+    public override string Usage => "/minaphase <intro|p1|rush|flawless|stagger|p2|fall|constell|corridor|starfall|wash|tornado|starrain|zambush|cross|rbreak|p3trans|p3act2|p3|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]";
     public override string Description => "Spawns (if needed) and tests MinaTheWitchBoss phases, Phase 2 Abyssal Freefall & 3D Rotating Constellations, dash patterns, Flawless Stagger/Buff, or Ruby/Black/White ward mechanics.";
 
     public override void Action(CommandCaller caller, string input, string[] args)
@@ -87,7 +87,15 @@ public sealed class MinaDebugCommand : ModCommand
         {
             boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase2_UnboundArcana, caller.Player, overrideOrbs);
             boss.DebugStartPhase2Fall(caller.Player, startAtConstellations: true);
-            caller.Reply("Mina -> Phase 2 Gargantua + 3D Web (BLACK+RED surge +30% speed in final 6s)!", Color.HotPink);
+            caller.Reply("Mina -> Phase 2 3D Web (Mina Flying Star Form) -> Hyperspeed Laser Corridor!", Color.HotPink);
+            return;
+        }
+
+        if (key is "corridor" or "tunnel" or "lasertunnel" or "corr")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase2_UnboundArcana, caller.Player, overrideOrbs);
+            boss.DebugStartPhase2Corridor(caller.Player);
+            caller.Reply("Mina -> Hyperspeed Z-Laser Corridor Tunnel + Pure Ballistic Mina!", Color.Crimson);
             return;
         }
 
@@ -99,11 +107,65 @@ public sealed class MinaDebugCommand : ModCommand
             return;
         }
 
+        if (key is "wash" or "washing" or "spinfall")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase2_UnboundArcana, caller.Player, overrideOrbs);
+            boss.DebugStartPhase2StarfallSubstage(caller.Player, startAtWashingMachine: true, startAtFinaleRain: false);
+            caller.Reply("Mina -> Washing Machine 360-deg Tilt -> Ascending White Vortex -> Chaotic Star Rain!", Color.Cyan);
+            return;
+        }
+
         if (key is "tornado" or "vortex" or "cyclone")
         {
             boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase2_UnboundArcana, caller.Player, overrideOrbs);
             boss.DebugStartPhase2Starfall(caller.Player, startAtTornado: true);
-            caller.Reply("Mina -> Phase 2 Center of the Cosmic Tornado (7s semicircle left-spin)!", Color.Cyan);
+            caller.Reply("Mina -> Ascending White Vortex + Hyper-Aggressive Mina -> 1s Pause -> Chaotic Star Rain!", Color.Cyan);
+            return;
+        }
+
+        if (key is "starrain" or "rain" or "chaosrain")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase2_UnboundArcana, caller.Player, overrideOrbs);
+            boss.DebugStartPhase2StarfallSubstage(caller.Player, startAtWashingMachine: false, startAtFinaleRain: true);
+            caller.Reply("Mina -> 1s Calm -> Chaotic Star-Rain Finale (Deep White Stars + Dense Red Damaging Stars)!", Color.Crimson);
+            return;
+        }
+
+        if (key is "zambush" or "ambush" or "dive")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase2_UnboundArcana, caller.Player, overrideOrbs);
+            boss.DebugStartZAmbush(caller.Player);
+            caller.Reply("Mina -> Ballistic 3D Crimson Cross -> WHITE Flash -> Classic Dash!", Color.Crimson);
+            return;
+        }
+
+        if (key is "cross" or "crosspierce" or "doubleslash" or "xslash")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase2_UnboundArcana, caller.Player, overrideOrbs);
+            boss.DebugStartCrossPierce(caller.Player);
+            caller.Reply("Mina -> Ballistic 3D Cross + Guaranteed BLACK+RED Instant Cross Follow-up!", Color.OrangeRed);
+            return;
+        }
+
+        if (key is "rbreak" or "break" or "rhythmbreak")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase2_UnboundArcana, caller.Player, overrideOrbs);
+            boss.DebugTriggerRhythmBreak(caller.Player);
+            caller.Reply("Mina -> RHYTHM BREAK! 3.5s Stagger (+50% DMG taken) + full abyss Z-recoil!", Color.Cyan);
+            return;
+        }
+
+        if (key is "p3trans" or "p3t" or "descent" or "greenstar")
+        {
+            boss.DebugStartPhase3Transition(caller.Player, startAtAct2: false);
+            caller.Reply("Mina -> Phase 3 Transition (1.5s Whiteout -> Act 1 Ink Web + W Turbo -> Act 2 Cosmic Approaching Blocks + Ballistic Mina)!", Color.LimeGreen);
+            return;
+        }
+
+        if (key is "p3act2" or "blocks" or "planets")
+        {
+            boss.DebugStartPhase3Transition(caller.Player, startAtAct2: true);
+            caller.Reply("Mina -> Phase 3 Transition Act 2 (Approaching Cosmic Blocks, Molten Planets, Asteroids + Ballistic Mina every 2s)!", Color.OrangeRed);
             return;
         }
 
@@ -189,6 +251,7 @@ public sealed class MinaDebugCommand : ModCommand
             "p1" or "phase1" => MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz,
             "rush" or "p2rush" or "meditate" or "hell" or "p2t" => MinaTheWitchBoss.BossPhaseState.Phase2Transition_MeditationHell,
             "p2" or "phase2" => MinaTheWitchBoss.BossPhaseState.Phase2_UnboundArcana,
+            "p3" or "phase3" => MinaTheWitchBoss.BossPhaseState.Phase3_StarlightCollapse,
             "p25" or "schism" => MinaTheWitchBoss.BossPhaseState.Phase25_AxiomSchism,
             "desp" or "sampo" => MinaTheWitchBoss.BossPhaseState.Desperate_SampoCollapse,
             "apotheosis" or "apo" => MinaTheWitchBoss.BossPhaseState.Desperate_TrueAxiomApotheosis,
@@ -225,6 +288,15 @@ public sealed partial class MinaTheWitchBoss
 
         _phase2Triggered = state is BossPhaseState.Phase2Transition_MeditationHell
             or BossPhaseState.Phase2_UnboundArcana
+            or BossPhaseState.Phase3Transition_CosmicDescent
+            or BossPhaseState.Phase3_StarlightCollapse
+            or BossPhaseState.Phase25_AxiomSchism
+            or BossPhaseState.Desperate_SampoCollapse
+            or BossPhaseState.Desperate_TrueAxiomApotheosis
+            or BossPhaseState.DeathSupernova;
+
+        _phase3Triggered = state is BossPhaseState.Phase3Transition_CosmicDescent
+            or BossPhaseState.Phase3_StarlightCollapse
             or BossPhaseState.Phase25_AxiomSchism
             or BossPhaseState.Desperate_SampoCollapse
             or BossPhaseState.Desperate_TrueAxiomApotheosis
@@ -247,6 +319,7 @@ public sealed partial class MinaTheWitchBoss
             BossPhaseState.IntroRitual or BossPhaseState.Phase1_HexWaltz => NPC.lifeMax,
             BossPhaseState.Phase2Transition_MeditationHell => Math.Max(2, (int)(NPC.lifeMax * Balance.Phase2HealthRatio)),
             BossPhaseState.Phase2_UnboundArcana => Math.Max(2, (int)(NPC.lifeMax * 0.55f)),
+            BossPhaseState.Phase3Transition_CosmicDescent or BossPhaseState.Phase3_StarlightCollapse => Math.Max(2, (int)(NPC.lifeMax * Balance.Phase3HealthRatio)),
             BossPhaseState.Phase25_AxiomSchism => Math.Max(2, (int)(NPC.lifeMax * Balance.Phase25HealthRatio)),
             _ => Math.Max(1, (int)(NPC.lifeMax * Balance.DesperateHealthRatio))
         };

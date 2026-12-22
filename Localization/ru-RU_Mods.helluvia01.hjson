@@ -237,6 +237,11 @@ Items: {
 		// DisplayName: Relayweaver Treads
 		// Tooltip: 5% increased wand damage
 	}
+
+	AzureSanctuarySigil: {
+		// DisplayName: Azure Sanctuary Sigil
+		// Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Сакура   {0} активно   +{1}/кадр   {2} пропущено   обновление {3} мс   отрисовка {4} мс
@@ -732,6 +737,18 @@ NPCs: {
 	// AzureFamiliarNPC.DisplayName: Azure Familiar N P C
 	// AzureInquisitorNPC.DisplayName: Azure Inquisitor N P C
 	// AzurePriestNPC.DisplayName: Azure Priest N P C
+	// SanctuaryAcolyte.DisplayName: Sanctuary Acolyte
+	// SanctuaryArchivist.DisplayName: Sanctuary Archivist
+	// SanctuaryCustodian.DisplayName: Sanctuary Custodian
+	// SanctuaryGatekeeper.DisplayName: Sanctuary Gatekeeper
+	// SanctuaryHospitaler.DisplayName: Sanctuary Hospitaler
+	// SanctuaryInstructor.DisplayName: Sanctuary Instructor
+	// SanctuaryPrelate.DisplayName: Sanctuary Prelate
+	// SanctuaryQuartermaster.DisplayName: Sanctuary Quartermaster
+	// SanctuaryScribe.DisplayName: Sanctuary Scribe
+	// SanctuarySentinel.DisplayName: Sanctuary Sentinel
+	// SanctuarySteward.DisplayName: Sanctuary Steward
+	// SanctuaryWatchCaptain.DisplayName: Sanctuary Watch Captain
 }
 
 Biomes: {

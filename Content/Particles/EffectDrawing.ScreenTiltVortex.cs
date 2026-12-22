@@ -65,7 +65,7 @@ public static partial class EffectDrawing
 
         fx.Parameters["uIntensity"]?.SetValue(Math.Clamp(intensity, 0f, 1f));
         fx.Parameters["uTiltAngle"]?.SetValue(tiltAngleRad);
-        fx.Parameters["uZoom"]?.SetValue(Math.Clamp(zoom, 1.0f, 1.45f));
+        fx.Parameters["uZoom"]?.SetValue(Math.Clamp(zoom, 1.0f, 2.18f));
         fx.Parameters["uArcBend"]?.SetValue(Math.Clamp(arcBend, 0f, 1f));
         fx.Parameters["uSwirlAngle"]?.SetValue(swirlAngleRad);
         fx.Parameters["uAspect"]?.SetValue(source.Width / (float)Math.Max(1, source.Height));
@@ -88,8 +88,9 @@ public static partial class EffectDrawing
     }
 
     /// <summary>
-    /// Рисует массивную релятивистскую чёрную дыру в стиле Гаргантюа (с гравитационным линзированием,
-    /// пылающим оранжево-золотым аккреционным диском, проходящим ПЕРЕД чёрной сферой, и белым фотонным кольцом!).
+    /// Рисует массивную релятивистскую чёрную дыру в стиле Гаргантюа (Interstellar):
+    /// плотные концентрические жемчужно-белые нити света, сжимающиеся к бритвенному фотонному кольцу,
+    /// и тонкий наклонный бронзово-шампанский экваториальный диск спереди чёрной сферы!
     /// Вызывается внутри активного SpriteBatch с Matrix.Identity (возвращает его в то же состояние).
     /// </summary>
     public static void DrawGargantuaBlackHole(
@@ -99,7 +100,8 @@ public static partial class EffectDrawing
         float diskTiltRad,
         float opacity,
         float spinSpeed = 1.0f,
-        float intensity = 1.0f)
+        float intensity = 1.0f,
+        float centerClear = 0f)
     {
         if (Main.dedServ || opacity <= 0.01f || diameterPx <= 8f)
             return;
@@ -110,19 +112,42 @@ public static partial class EffectDrawing
 
         if (fx != null)
         {
+            Texture2D outerBloom = SoftBloomCircle;
+            Vector2 outerBloomOrig = outerBloom.Size() * 0.5f;
+            float lumBoost = Math.Clamp(intensity, 0.55f, 1.35f);
+
+            // 1. Широкое оптическое свечение раскалённого света ПЕРЕД самой дырой (выходит далеко за границы квада,
+            //    а чёрная сфера горизонта событий в шейдере идеально перекрывает его внутри себя!)
+            sb.Draw(outerBloom, screenCenter, null, Emission(new Color(255, 218, 178), 0.235f * lumBoost * op),
+                diskTiltRad, outerBloomOrig,
+                new Vector2((diameterPx * 2.05f) / outerBloom.Width, (diameterPx * 1.22f) / outerBloom.Height),
+                SpriteEffects.None, 0f);
+            sb.Draw(outerBloom, screenCenter, null, Emission(new Color(255, 242, 228), 0.27f * lumBoost * op),
+                diskTiltRad, outerBloomOrig,
+                new Vector2((diameterPx * 1.28f) / outerBloom.Width, (diameterPx * 1.12f) / outerBloom.Height),
+                SpriteEffects.None, 0f);
+
+            // Широкий прямоугольник (1.92x в ширину, 1.72x в высоту), чтобы массивные крылья
+            // аккреционного диска раскидывались далеко по бокам без обрезки, а сфера оставалась идеально круглой!
+            int drawW = Math.Max(28, (int)MathF.Ceiling(diameterPx * 1.92f));
+            int drawH = Math.Max(24, (int)MathF.Ceiling(diameterPx * 1.72f));
+            float quadAspect = drawW / (float)drawH;
+
             fx.Parameters["uTime"]?.SetValue(time);
             fx.Parameters["uOpacity"]?.SetValue(op);
             fx.Parameters["uDiskTilt"]?.SetValue(diskTiltRad);
             fx.Parameters["uSpinSpeed"]?.SetValue(spinSpeed);
             fx.Parameters["uIntensity"]?.SetValue(intensity);
+            float clear = Math.Clamp(centerClear, 0f, 1f);
+            fx.Parameters["uQuadAspect"]?.SetValue(quadAspect);
+            fx.Parameters["uCenterClear"]?.SetValue(clear);
 
             Texture2D pixel = TextureAssets.MagicPixel.Value;
-            int side = Math.Max(16, (int)MathF.Ceiling(diameterPx));
             Rectangle dest = new(
-                (int)MathF.Round(screenCenter.X - side * 0.5f),
-                (int)MathF.Round(screenCenter.Y - side * 0.5f),
-                side,
-                side
+                (int)MathF.Round(screenCenter.X - drawW * 0.5f),
+                (int)MathF.Round(screenCenter.Y - drawH * 0.5f),
+                drawW,
+                drawH
             );
 
             sb.End();
@@ -146,10 +171,21 @@ public static partial class EffectDrawing
                 null,
                 Matrix.Identity
             );
+
+            // 2. Тонкий кинематографический анаморфный блик-засвет вдоль крыльев (плавно гаснет при centerClear -> 1)
+            float glareKeep = 1f - clear;
+            if (glareKeep > 0.01f)
+            {
+                Vector2 diskGlareOffset = new Vector2(0f, diameterPx * 0.048f).RotatedBy(diskTiltRad);
+                sb.Draw(outerBloom, screenCenter + diskGlareOffset, null, Emission(new Color(255, 244, 232), 0.11f * lumBoost * op * glareKeep),
+                    diskTiltRad, outerBloomOrig,
+                    new Vector2((diameterPx * 1.88f) / outerBloom.Width, (diameterPx * 0.20f) / outerBloom.Height),
+                    SpriteEffects.None, 0f);
+            }
             return;
         }
 
-        // Богатый многослойный SpriteBatch-фолбэк (если MinaGargantuaBlackHole.fxb ещё не скомпилирован!)
+        // Фолбэк в палитре Гаргантюа (жемчужно-белый + тёплая бронза)
         Texture2D bloom = SoftBloomCircle;
         Texture2D shock = SoftShockwaveRing;
         Texture2D swirl = SoftVortexSwirl;
@@ -157,53 +193,37 @@ public static partial class EffectDrawing
         Vector2 shockOrig = shock.Size() * 0.5f;
         Vector2 swirlOrig = swirl.Size() * 0.5f;
 
-        Color burntCrimson = new(196, 38, 12);
-        Color fieryOrange = new(255, 118, 24);
-        Color solarGold = new(255, 212, 102);
-        Color whiteHot = new(255, 250, 236);
+        Color bronzeMist = new(168, 96, 48);
+        Color champagne = new(238, 224, 212);
+        Color whiteHot = new(255, 253, 250);
 
-        float shadowD = diameterPx * 0.275f;
-        float diskW = diameterPx * 0.92f;
-        float diskH = diameterPx * 0.25f;
+        float shadowD = diameterPx * 0.28f;
+        float diskW = diameterPx * 0.90f;
+        float diskH = diameterPx * 0.14f;
 
-        // 1. Тёплое внешнее сияние + гравитационно изогнутая верхняя/нижняя корона
-        sb.Draw(bloom, screenCenter, null, Emission(burntCrimson, 0.45f * op),
-            diskTiltRad, bloomOrig, new Vector2(diskW * 1.18f / bloom.Width, diskW * 0.72f / bloom.Height), SpriteEffects.None, 0f);
-        sb.Draw(bloom, screenCenter + new Vector2(0f, -shadowD * 0.16f).RotatedBy(diskTiltRad), null, Emission(fieryOrange, 0.78f * op),
-            diskTiltRad, bloomOrig, new Vector2(shadowD * 1.65f / bloom.Width, shadowD * 1.55f / bloom.Height), SpriteEffects.None, 0f);
-
-        // 2. Задний широкий аккреционный диск
-        sb.Draw(swirl, screenCenter, null, Emission(fieryOrange, 0.85f * op),
-            diskTiltRad, swirlOrig, new Vector2(diskW / swirl.Width, diskH / swirl.Height), SpriteEffects.None, 0f);
-        sb.Draw(bloom, screenCenter, null, Emission(solarGold, 0.88f * op),
-            diskTiltRad, bloomOrig, new Vector2(diskW * 0.84f / bloom.Width, diskH * 0.72f / bloom.Height), SpriteEffects.None, 0f);
-
-        // 3. Абсолютно чёрная сфера горизонта событий (перекрывает звёзды и задний диск!)
+        sb.Draw(bloom, screenCenter, null, Emission(champagne, 0.32f * op),
+            diskTiltRad, bloomOrig, new Vector2(diskW * 1.05f / bloom.Width, diskW * 0.62f / bloom.Height), SpriteEffects.None, 0f);
+        sb.Draw(swirl, screenCenter, null, Emission(champagne, 0.52f * op),
+            -time * 0.35f, swirlOrig, (shadowD * 1.85f) / swirl.Width, SpriteEffects.None, 0f);
         sb.Draw(bloom, screenCenter, null, Surface(Color.Black, 1.0f * op),
-            0f, bloomOrig, (shadowD * 1.06f) / bloom.Width, SpriteEffects.None, 0f);
-        sb.Draw(bloom, screenCenter, null, Surface(Color.Black, 1.0f * op),
-            0f, bloomOrig, (shadowD * 0.94f) / bloom.Width, SpriteEffects.None, 0f);
-
-        // 4. Бритвенно-чёткое белое фотонное кольцо
-        sb.Draw(shock, screenCenter, null, Emission(fieryOrange, 0.85f * op),
-            time * 0.4f, shockOrig, (shadowD * 1.24f) / shock.Width, SpriteEffects.None, 0f);
+            0f, bloomOrig, (shadowD * 1.04f) / bloom.Width, SpriteEffects.None, 0f);
         sb.Draw(shock, screenCenter, null, Emission(whiteHot, 1.0f * op),
-            -time * 0.3f, shockOrig, (shadowD * 1.14f) / shock.Width, SpriteEffects.None, 0f);
+            0f, shockOrig, (shadowD * 1.10f) / shock.Width, SpriteEffects.None, 0f);
 
-        // 5. Передний светящийся пояс аккреции, проходящий ПОВЕРХ нижней части чёрной сферы!
-        Vector2 frontOffset = new Vector2(0f, shadowD * 0.24f).RotatedBy(diskTiltRad);
-        sb.Draw(bloom, screenCenter + frontOffset, null, Emission(fieryOrange, 0.90f * op),
-            diskTiltRad, bloomOrig, new Vector2(diskW * 0.78f / bloom.Width, diskH * 0.56f / bloom.Height), SpriteEffects.None, 0f);
-        sb.Draw(bloom, screenCenter + frontOffset, null, Emission(solarGold, 0.95f * op),
-            diskTiltRad, bloomOrig, new Vector2(diskW * 0.64f / bloom.Width, diskH * 0.36f / bloom.Height), SpriteEffects.None, 0f);
-        sb.Draw(bloom, screenCenter + frontOffset, null, Emission(whiteHot, 0.92f * op),
-            diskTiltRad, bloomOrig, new Vector2(diskW * 0.48f / bloom.Width, diskH * 0.20f / bloom.Height), SpriteEffects.None, 0f);
+        float fbKeep = 1f - Math.Clamp(centerClear, 0f, 1f);
+        if (fbKeep > 0.01f)
+        {
+            Vector2 frontOffset = new Vector2(0f, shadowD * 0.22f).RotatedBy(diskTiltRad);
+            sb.Draw(bloom, screenCenter + frontOffset, null, Emission(bronzeMist, 0.82f * op * fbKeep),
+                diskTiltRad, bloomOrig, new Vector2(diskW * 0.78f / bloom.Width, diskH * 0.70f / bloom.Height), SpriteEffects.None, 0f);
+            sb.Draw(bloom, screenCenter + frontOffset, null, Emission(whiteHot, 0.85f * op * fbKeep),
+                diskTiltRad, bloomOrig, new Vector2(diskW * 0.54f / bloom.Width, diskH * 0.24f / bloom.Height), SpriteEffects.None, 0f);
+        }
     }
 
     /// <summary>
-    /// Рисует настоящее гравитационное втягивание вокруг чёрной дыры Гаргантюа:
-    /// спиральные потоки материи и вытягивающиеся нити звёздного света, закручивающиеся и
-    /// проваливающиеся прямо под горизонт событий!
+    /// Мягкое гравитационное втягивание вокруг Гаргантюа, построенное ЧИСТО на многослойном
+    /// `SoftVortexSwirl` (никаких ломаных полос и `MagicPixel`-сегментов!).
     /// Вызывается СТРОГО поверх 8-слойного бэкграунда, НО под самой дырой, лазерами, паутиной и звёздами!
     /// </summary>
     public static void DrawGargantuaSuctionField(
@@ -220,119 +240,39 @@ public static partial class EffectDrawing
         float op = Math.Clamp(opacity, 0f, 1f);
         float time = Main.GlobalTimeWrappedHourly;
 
-        Texture2D ribbon = SoftBeamRibbon;
-        Texture2D needle = ElongatedNeedleRay;
-        Texture2D bloom = SoftBloomCircle;
-        Texture2D diamond = SoftSharpDiamond;
-        Vector2 ribOrig = new(0f, ribbon.Height * 0.5f);
-        Vector2 needleOrig = new(0f, needle.Height * 0.5f);
-        Vector2 bloomOrig = bloom.Size() * 0.5f;
-        Vector2 diamOrig = diamond.Size() * 0.5f;
+        Texture2D swirl = SoftVortexSwirl;
+        Vector2 swirlOrig = swirl.Size() * 0.5f;
 
-        Color deepEmber = new(178, 36, 14);
-        Color warmAmber = new(255, 134, 38);
-        Color paleGold = new(255, 224, 152);
-        Color starIce = new(174, 220, 255);
+        Color champagneMist = new(214, 198, 188);
+        Color warmPearl = new(236, 228, 222);
+        Color pureSilk = new(252, 250, 248);
 
-        float outerWellR = bhDiameterPx * 0.86f;
-        float horizonR = bhDiameterPx * 0.115f;
+        float lum = Math.Clamp(intensity, 0.45f, 1.20f);
 
-        // 1. Глубокая мягкая гравитационная воронка вокруг дыры
-        sb.Draw(bloom, bhScreenCenter, null, Emission(deepEmber, 0.22f * intensity * op),
-            diskTiltRad, bloomOrig, new Vector2((outerWellR * 2.15f) / bloom.Width, (outerWellR * 1.48f) / bloom.Height),
-            SpriteEffects.None, 0f);
-
-        // 2. 14 логарифмических спиральных рукавов втягивания материи прямо в горизонт событий!
-        const int armCount = 14;
-        const int segsPerArm = 10;
-        const float twistRad = 2.35f;
-
-        for (int a = 0; a < armCount; a++)
+        // 1. Три плавно вращающихся и сжимающихся внутрь слоя `SoftVortexSwirl` (без мутного коричневого облака!)
+        const int swirlLayers = 3;
+        for (int i = 0; i < swirlLayers; i++)
         {
-            float seed = a * 17.3f + 4.1f;
-            float baseAngle = a * (MathHelper.TwoPi / armCount) + diskTiltRad - time * (0.48f + 0.16f * (a % 3));
-            float phaseCycle = (time * (0.46f + 0.14f * Hash01(seed)) + Hash01(seed + 5.7f)) % 1f;
+            float cycle = (time * (0.24f + i * 0.05f) + i / (float)swirlLayers) % 1f;
+            float env = MathHelper.SmoothStep(0f, 1f, Math.Clamp(cycle / 0.25f, 0f, 1f))
+                * MathHelper.SmoothStep(0f, 1f, Math.Clamp((1f - cycle) / 0.22f, 0f, 1f));
+            if (env <= 0.01f) continue;
 
-            float armOuter = outerWellR * (0.78f + 0.34f * Hash01(seed + 9.2f));
-            Color armCol = (a % 4 == 0) ? starIce : ((a & 1) == 0 ? warmAmber : deepEmber);
+            float scaleD = bhDiameterPx * MathHelper.Lerp(1.38f, 0.48f, MathF.Pow(cycle, 0.85f));
+            float rot = diskTiltRad - time * (0.52f + i * 0.18f) - cycle * 1.45f + i * 2.094f;
+            Color tint = i == 0 ? champagneMist : (i == 1 ? warmPearl : pureSilk);
+            float alpha = (i == 0 ? 0.16f : (i == 1 ? 0.14f : 0.12f)) * env * lum * op;
 
-            Vector2 EvalSpiral(float u)
-            {
-                float r = MathHelper.Lerp(armOuter, horizonR, MathF.Pow(u, 0.78f));
-                float ang = baseAngle - u * twistRad;
-                Vector2 local = new(MathF.Cos(ang) * r, MathF.Sin(ang) * r * 0.76f);
-                return bhScreenCenter + local.RotatedBy(diskTiltRad);
-            }
-
-            Vector2 prev = EvalSpiral(0f);
-            for (int s = 1; s <= segsPerArm; s++)
-            {
-                float u0 = (s - 1) / (float)segsPerArm;
-                float u1 = s / (float)segsPerArm;
-                float uMid = 0.5f * (u0 + u1);
-                Vector2 cur = EvalSpiral(u1);
-                Vector2 d = cur - prev;
-                float len = d.Length();
-
-                if (len > 0.5f)
-                {
-                    float distToPulse = MathF.Abs(((uMid - phaseCycle + 1.5f) % 1f) - 0.5f);
-                    float pulseBoost = MathF.Exp(-(distToPulse * distToPulse) / 0.032f);
-
-                    float env = MathHelper.SmoothStep(0f, 1f, Math.Clamp(uMid / 0.22f, 0f, 1f))
-                        * MathHelper.SmoothStep(0f, 1f, Math.Clamp((1f - uMid) / 0.10f, 0f, 1f));
-                    float segAlpha = env * (0.14f + 0.30f * pulseBoost) * intensity * op;
-                    float thick = MathHelper.Lerp(14f, 4.5f, uMid) * (0.85f + 0.45f * pulseBoost);
-                    float rot = d.ToRotation();
-
-                    sb.Draw(ribbon, prev, null, Emission(armCol, segAlpha),
-                        rot, ribOrig, new Vector2((len + 3f) / ribbon.Width, thick / ribbon.Height), SpriteEffects.None, 0f);
-                    if (pulseBoost > 0.25f)
-                    {
-                        sb.Draw(ribbon, prev, null, Emission(paleGold, segAlpha * 0.65f * pulseBoost),
-                            rot, ribOrig, new Vector2((len + 2f) / ribbon.Width, (thick * 0.34f) / ribbon.Height), SpriteEffects.None, 0f);
-                    }
-                }
-                prev = cur;
-            }
+            sb.Draw(swirl, bhScreenCenter, null, Emission(tint, alpha),
+                rot, swirlOrig, scaleD / swirl.Width, SpriteEffects.None, 0f);
         }
 
-        // 3. 26 втягиваемых звёздных нитей-искр, ускоряющихся и вытягивающихся при падении в дыру!
-        const int moteCount = 26;
-        for (int m = 0; m < moteCount; m++)
-        {
-            float sm = m * 31.7f + 2.3f;
-            float speed = 0.38f + 0.34f * Hash01(sm + 1.1f);
-            float u = (time * speed + Hash01(sm + 6.4f)) % 1f;
-            float uAccel = MathF.Pow(u, 1.38f);
-
-            float startR = outerWellR * (0.85f + 0.45f * Hash01(sm + 3.8f));
-            float r = MathHelper.Lerp(startR, horizonR, uAccel);
-            float ang = Hash01(sm + 9.5f) * MathHelper.TwoPi - uAccel * 2.15f;
-
-            Vector2 localPos = new(MathF.Cos(ang) * r, MathF.Sin(ang) * r * 0.80f);
-            Vector2 pos = bhScreenCenter + localPos.RotatedBy(diskTiltRad);
-
-            float uNext = Math.Min(1f, u + 0.035f);
-            float uNextAccel = MathF.Pow(uNext, 1.38f);
-            float rNext = MathHelper.Lerp(startR, horizonR, uNextAccel);
-            float angNext = Hash01(sm + 9.5f) * MathHelper.TwoPi - uNextAccel * 2.15f;
-            Vector2 nextPos = bhScreenCenter + new Vector2(MathF.Cos(angNext) * rNext, MathF.Sin(angNext) * rNext * 0.80f).RotatedBy(diskTiltRad);
-            float streakRot = (nextPos - pos).SafeNormalize(Vector2.UnitX).ToRotation();
-
-            float fade = MathHelper.SmoothStep(0f, 1f, Math.Clamp(u / 0.15f, 0f, 1f))
-                * MathHelper.SmoothStep(0f, 1f, Math.Clamp((1f - u) / 0.08f, 0f, 1f));
-            float streakAlpha = fade * (0.45f + 0.50f * uAccel) * Math.Min(1.1f, intensity) * op;
-            if (streakAlpha <= 0.02f) continue;
-
-            float streakLen = MathHelper.Lerp(18f, 96f, uAccel) * (0.75f + 0.50f * Hash01(sm + 12.1f));
-            float streakThick = MathHelper.Lerp(4.2f, 2.2f, uAccel);
-            Color moteCol = (m % 3 == 0) ? starIce : ((m % 3 == 1) ? paleGold : warmAmber);
-
-            sb.Draw(needle, pos, null, Emission(moteCol, streakAlpha * 0.85f),
-                streakRot + MathHelper.Pi, needleOrig, new Vector2(streakLen / needle.Width, streakThick / needle.Height), SpriteEffects.None, 0f);
-            sb.Draw(diamond, pos, null, Emission(Color.White, streakAlpha * 0.92f),
-                streakRot, diamOrig, new Vector2((streakLen * 0.24f) / diamond.Width, (streakThick * 0.72f) / diamond.Height), SpriteEffects.None, 0f);
-        }
+        // 2. Деликатный ближний шёлковый вихрь `SoftVortexSwirl` в белой палитре Гаргантюа
+        float innerW = bhDiameterPx * 1.06f;
+        float innerH = bhDiameterPx * 0.84f;
+        sb.Draw(swirl, bhScreenCenter, null, Emission(warmPearl, 0.16f * lum * op),
+            diskTiltRad - time * 0.65f, swirlOrig, new Vector2(innerW / swirl.Width, innerH / swirl.Height), SpriteEffects.None, 0f);
+        sb.Draw(swirl, bhScreenCenter, null, Emission(pureSilk, 0.11f * lum * op),
+            diskTiltRad - time * 0.92f + 1.57f, swirlOrig, new Vector2((innerW * 0.82f) / swirl.Width, (innerH * 0.82f) / swirl.Height), SpriteEffects.None, 0f);
     }
 }

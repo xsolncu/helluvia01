@@ -1,6 +1,10 @@
-# Компилирует HLSL-шейдеры (.fx -> .fxb) через системный Windows d3dcompiler_47.dll
-# Запуск из корня мода helluvia01:
-# powershell -ExecutionPolicy Bypass -File .\CompileMinaShaders.ps1
+param(
+    [string[]]$Targets = @(
+        "Content\Effects\MinaGargantuaBlackHole.fx",
+        "Content\Effects\ScreenTiltVortex.fx",
+        "Content\Effects\MinaCosmicPlanet.fx"
+    )
+)
 
 $ErrorActionPreference = "Stop"
 
@@ -8,98 +12,83 @@ Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 
-public static class D3DCompiler47
+public static class D3DCompilerHelper
 {
-    [DllImport("d3dcompiler_47.dll", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-    public static extern int D3DCompileFromFile(
-        [MarshalAs(UnmanagedType.LPWStr)] string pFileName,
-        IntPtr pDefines,
-        IntPtr pInclude,
-        [MarshalAs(UnmanagedType.LPStr)] string pEntrypoint,
-        [MarshalAs(UnmanagedType.LPStr)] string pTarget,
-        uint Flags1,
-        uint Flags2,
-        out IntPtr ppCode,
-        out IntPtr ppErrorMsgs);
-
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate IntPtr GetBufferPointerDel(IntPtr thisPtr);
-
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate UIntPtr GetBufferSizeDel(IntPtr thisPtr);
-
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate uint ReleaseDel(IntPtr thisPtr);
-
-    public static byte[] ReadBlobAndRelease(IntPtr blob)
+    [ComImport, Guid("8BA5FB08-5195-40e2-AC58-0D989C3A0102"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface ID3DBlob
     {
-        if (blob == IntPtr.Zero) return Array.Empty<byte>();
-        try
+        [PreserveSig] IntPtr GetBufferPointer();
+        [PreserveSig] UIntPtr GetBufferSize();
+    }
+
+    [DllImport("d3dcompiler_47.dll", CharSet = CharSet.Ansi, ExactSpelling = true, SetLastError = false)]
+    public static extern int D3DCompile(
+        [MarshalAs(UnmanagedType.LPStr)] string srcData,
+        UIntPtr srcDataSize,
+        [MarshalAs(UnmanagedType.LPStr)] string sourceName,
+        IntPtr defines,
+        IntPtr include,
+        [MarshalAs(UnmanagedType.LPStr)] string entryPoint,
+        [MarshalAs(UnmanagedType.LPStr)] string target,
+        uint flags1,
+        uint flags2,
+        out ID3DBlob code,
+        out ID3DBlob errorMsgs
+    );
+
+    public static byte[] CompileEffect(string sourceCode, string sourceName)
+    {
+        ID3DBlob codeBlob;
+        ID3DBlob errBlob;
+        int hr = D3DCompile(
+            sourceCode,
+            (UIntPtr)System.Text.Encoding.UTF8.GetByteCount(sourceCode),
+            sourceName,
+            IntPtr.Zero,
+            IntPtr.Zero,
+            null,
+            "fx_2_0",
+            0,
+            0,
+            out codeBlob,
+            out errBlob
+        );
+
+        if (hr != 0)
         {
-            IntPtr vtable = Marshal.ReadIntPtr(blob);
-            var getPtr = Marshal.GetDelegateForFunctionPointer<GetBufferPointerDel>(Marshal.ReadIntPtr(vtable, 3 * IntPtr.Size));
-            var getSize = Marshal.GetDelegateForFunctionPointer<GetBufferSizeDel>(Marshal.ReadIntPtr(vtable, 4 * IntPtr.Size));
-            IntPtr dataPtr = getPtr(blob);
-            int size = (int)getSize(blob).ToUInt64();
-            byte[] bytes = new byte[size];
-            if (size > 0) Marshal.Copy(dataPtr, bytes, 0, size);
-            return bytes;
+            string err = "Unknown D3DCompile error (HR=0x" + hr.ToString("X8") + ")";
+            if (errBlob != null)
+            {
+                IntPtr ptr = errBlob.GetBufferPointer();
+                int len = (int)errBlob.GetBufferSize();
+                if (ptr != IntPtr.Zero && len > 0)
+                    err = Marshal.PtrToStringAnsi(ptr, len);
+                Marshal.ReleaseComObject(errBlob);
+            }
+            if (codeBlob != null) Marshal.ReleaseComObject(codeBlob);
+            throw new Exception(err);
         }
-        finally
-        {
-            IntPtr vtable = Marshal.ReadIntPtr(blob);
-            var release = Marshal.GetDelegateForFunctionPointer<ReleaseDel>(Marshal.ReadIntPtr(vtable, 2 * IntPtr.Size));
-            release(blob);
-        }
+
+        if (errBlob != null) Marshal.ReleaseComObject(errBlob);
+        IntPtr dataPtr = codeBlob.GetBufferPointer();
+        int dataLen = (int)codeBlob.GetBufferSize();
+        byte[] result = new byte[dataLen];
+        Marshal.Copy(dataPtr, result, 0, dataLen);
+        Marshal.ReleaseComObject(codeBlob);
+        return result;
     }
 }
 "@
 
-$shaders = @(
-    "Content\Effects\MinaVoidCone.fx",
-    "Content\Effects\MinaVoidFlame.fx",
-    "Content\Effects\MinaCosmicInk.fx",
-    "Content\Effects\BurningShockwave.fx",
-    "Content\Effects\MinaOverdriveTunnel.fx",
-    "Content\Effects\MinaIvorySanctum.fx",
-    "Content\Effects\ScreenFlicker.fx",
-    "Content\Effects\ScreenDuotone.fx",
-    "Content\Effects\MinaGargantuaBlackHole.fx",
-    "Content\Effects\ScreenTiltVortex.fx"
-)
-
-foreach ($relPath in $shaders) {
-    if (-not (Test-Path $relPath)) {
-        Write-Host "[SKIP] $relPath not found" -ForegroundColor DarkGray
+foreach ($fxRel in $Targets) {
+    if (-not (Test-Path $fxRel)) {
+        Write-Host "[SKIP] Not found: $fxRel" -ForegroundColor Yellow
         continue
     }
-
-    $fullPath = (Resolve-Path $relPath).Path
-    $outPath = [System.IO.Path]::ChangeExtension($fullPath, ".fxb")
-    $codeBlob = [IntPtr]::Zero
-    $errBlob = [IntPtr]::Zero
-
-    $hr = [D3DCompiler47]::D3DCompileFromFile(
-        $fullPath, [IntPtr]::Zero, [IntPtr]::Zero, $null, "fx_2_0", 32768, 0,
-        [ref]$codeBlob, [ref]$errBlob
-    )
-
-    if ($hr -ne 0) {
-        $errBytes = [D3DCompiler47]::ReadBlobAndRelease($errBlob)
-        $errText = [System.Text.Encoding]::UTF8.GetString($errBytes)
-        Write-Error "FAILED compiling $relPath (HR=0x$($hr.ToString('X8'))):`n$errText"
-        exit 1
-    }
-
-    if ($errBlob -ne [IntPtr]::Zero) {
-        $warnBytes = [D3DCompiler47]::ReadBlobAndRelease($errBlob)
-        $warnText = [System.Text.Encoding]::UTF8.GetString($warnBytes).Trim()
-        if ($warnText) { Write-Host "[WARN] $relPath`: $warnText" -ForegroundColor Yellow }
-    }
-
-    $bytecode = [D3DCompiler47]::ReadBlobAndRelease($codeBlob)
-    [System.IO.File]::WriteAllBytes($outPath, $bytecode)
-    Write-Host "[OK] Compiled $relPath -> $([System.IO.Path]::GetFileName($outPath)) ($($bytecode.Length) bytes)" -ForegroundColor Green
+    $fullIn = (Resolve-Path $fxRel).Path
+    $fullOut = [System.IO.Path]::ChangeExtension($fullIn, ".fxb")
+    $src = [System.IO.File]::ReadAllText($fullIn, [System.Text.Encoding]::UTF8)
+    $bytes = [D3DCompilerHelper]::CompileEffect($src, $fxRel)
+    [System.IO.File]::WriteAllBytes($fullOut, $bytes)
+    Write-Host "[OK] Compiled $fxRel -> $([System.IO.Path]::GetFileName($fullOut)) ($($bytes.Length) bytes)" -ForegroundColor Green
 }
-
-Write-Host "`nAll shaders compiled to .fxb successfully!" -ForegroundColor Cyan

@@ -54,7 +54,10 @@ public sealed partial class MinaDashPlayer : ModPlayer
 
         foreach (NPC npc in Main.ActiveNPCs)
         {
-            if (npc.ModNPC is not MinaTheWitchBoss boss || !boss.CanCounter(Player)) continue;
+            if (npc.ModNPC is not MinaTheWitchBoss boss) continue;
+            if (boss.TryHandlePhase3TransitionDash(Player)) break;
+            if (boss.TryParryPhase2Dash(Player)) break;
+            if (!boss.CanCounter(Player)) continue;
             if (Main.netMode == NetmodeID.SinglePlayer) boss.StartCounter(Player);
             else
             {
@@ -144,8 +147,8 @@ public sealed partial class MinaTheWitchBoss
     internal bool CanSendRuby => _state == BossPhaseState.Phase1_HexWaltz;
 
     internal bool CanCounter(Player player) =>
-        (_state is BossPhaseState.Phase1_HexWaltz or BossPhaseState.Phase2_UnboundArcana or BossPhaseState.Desperate_SampoCollapse) &&
-        !IsPhase2ChannelingAttack &&
+        (_state is BossPhaseState.Phase1_HexWaltz or BossPhaseState.Desperate_SampoCollapse) &&
+        !IsPhase2ChannelingAttack && !IsPhase2DuelMoveBlockingCounter &&
         !_miniMeditationActive && !StarsOpen && !AnyWardHolding && _charge == 0 && !PalmFollowupPause && _counterTarget < 0 &&
         (!_isSuddenStrikeActive || _strikeTicks > PalmPursuitTicks) &&
         player.active && !player.dead && Vector2.DistanceSquared(player.Center, NPC.Center) < 4600f * 4600f;

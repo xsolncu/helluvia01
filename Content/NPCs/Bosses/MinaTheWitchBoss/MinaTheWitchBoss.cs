@@ -30,7 +30,9 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         Phase25_AxiomSchism = 4,
         Desperate_SampoCollapse = 5,
         Desperate_TrueAxiomApotheosis = 6,
-        DeathSupernova = 7
+        DeathSupernova = 7,
+        Phase3Transition_CosmicDescent = 8,
+        Phase3_StarlightCollapse = 9
     }
 
     public enum MinaAnimState : byte
@@ -76,6 +78,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     private bool _initialized;
     private bool _phase2Triggered;
+    private bool _phase3Triggered;
     private bool _phase25Triggered;
     private bool _desperateTriggered;
     private bool _apotheosisTriggered;
@@ -94,30 +97,34 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     public bool IsVioletEclipseSkyActive =>
         _state is BossPhaseState.Phase2Transition_MeditationHell
-            or BossPhaseState.Phase25_AxiomSchism
-            or BossPhaseState.Desperate_SampoCollapse
-            or BossPhaseState.Desperate_TrueAxiomApotheosis;
+        or BossPhaseState.Phase25_AxiomSchism
+        or BossPhaseState.Phase3_StarlightCollapse
+        or BossPhaseState.Desperate_SampoCollapse
+        or BossPhaseState.Desperate_TrueAxiomApotheosis;
 
     public bool IsSceneColoredPassActive =>
         IsPhase2AbyssActive
+        || IsPhase3TransitionActive
         || _state is BossPhaseState.Phase2Transition_MeditationHell
-            or BossPhaseState.Phase25_AxiomSchism
-            or BossPhaseState.Desperate_SampoCollapse
-            or BossPhaseState.Desperate_TrueAxiomApotheosis
+        or BossPhaseState.Phase25_AxiomSchism
+        or BossPhaseState.Phase3_StarlightCollapse
+        or BossPhaseState.Desperate_SampoCollapse
+        or BossPhaseState.Desperate_TrueAxiomApotheosis
         || _miniMeditationActive;
 
     private bool IsInvulnerablePhase =>
         (_state == BossPhaseState.Phase2Transition_MeditationHell && !IsPhase2Staggered)
         || _state is BossPhaseState.IntroRitual
-            or BossPhaseState.Phase25_AxiomSchism
-            or BossPhaseState.Desperate_SampoCollapse
-            or BossPhaseState.Desperate_TrueAxiomApotheosis
-            or BossPhaseState.DeathSupernova;
+        or BossPhaseState.Phase3Transition_CosmicDescent
+        or BossPhaseState.Phase25_AxiomSchism
+        or BossPhaseState.Desperate_SampoCollapse
+        or BossPhaseState.Desperate_TrueAxiomApotheosis
+        or BossPhaseState.DeathSupernova;
 
     private bool IsInMeditationVisual =>
         _state is BossPhaseState.IntroRitual
-            or BossPhaseState.Phase25_AxiomSchism
-            or BossPhaseState.Desperate_TrueAxiomApotheosis
+        or BossPhaseState.Phase25_AxiomSchism
+        or BossPhaseState.Desperate_TrueAxiomApotheosis
         || _miniMeditationActive;
 
     internal bool IsPalmLaunchFlash =>
@@ -126,6 +133,14 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     public bool TryGetCameraFocusLock(out Vector2 center, out bool clampPlayerOnScreen, out float followLerp)
     {
+        if (IsPhase3TransitionActive)
+        {
+            center = _p3ArenaCenter;
+            clampPlayerOnScreen = false;
+            followLerp = 1f;
+            return true;
+        }
+
         if (IsPhase2RushActive)
         {
             center = !Main.dedServ && Main.LocalPlayer is { active: true } lp ? lp.Center : NPC.Center;
@@ -135,7 +150,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         }
 
         if (_state is BossPhaseState.Phase25_AxiomSchism
-                or BossPhaseState.Desperate_TrueAxiomApotheosis
+            or BossPhaseState.Desperate_TrueAxiomApotheosis
             && _meditationAnchor != Vector2.Zero)
         {
             center = _meditationAnchor;
@@ -152,6 +167,13 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     public bool TryGetDesiredZoom(out float zoom, out float rate)
     {
+        if (IsPhase3TransitionActive)
+        {
+            zoom = _p3Stage == 4 ? 0.94f : 0.96f;
+            rate = 0.10f;
+            return true;
+        }
+
         if (TryGetPhase2RushZoom(out zoom, out rate))
             return true;
 
@@ -244,6 +266,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         writer.Write(_sanctumRotation);
         writer.WriteVector2(_meditationAnchor);
         writer.Write(_phase2Triggered);
+        writer.Write(_phase3Triggered);
         writer.Write(_phase25Triggered);
         writer.Write(_desperateTriggered);
         writer.Write(_apotheosisTriggered);
@@ -253,6 +276,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         WriteAttackSync(writer);
         WritePhase2RushSync(writer);
         WritePhase2AbyssSync(writer);
+        WritePhase3TransitionSync(writer);
     }
 
     public override void ReceiveExtraAI(BinaryReader reader)
@@ -268,6 +292,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         _sanctumRotation = reader.ReadSingle();
         _meditationAnchor = reader.ReadVector2();
         _phase2Triggered = reader.ReadBoolean();
+        _phase3Triggered = reader.ReadBoolean();
         _phase25Triggered = reader.ReadBoolean();
         _desperateTriggered = reader.ReadBoolean();
         _apotheosisTriggered = reader.ReadBoolean();
@@ -277,6 +302,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         ReadAttackSync(reader);
         ReadPhase2RushSync(reader);
         ReadPhase2AbyssSync(reader);
+        ReadPhase3TransitionSync(reader);
     }
 
     public override void AI()
@@ -313,6 +339,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
                     ResetAttackTransientState();
                     NPC.netUpdate = true;
                 }
+                ResetPhase3TransitionState();
                 NPC.hide = false;
                 NPC.ShowNameOnHover = true;
                 NPC.velocity.Y -= 0.5f;
@@ -395,6 +422,12 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             case BossPhaseState.Phase2_UnboundArcana:
                 RunPhase2UnboundArcana(target);
                 break;
+            case BossPhaseState.Phase3Transition_CosmicDescent:
+                RunPhase3CosmicDescent(target);
+                break;
+            case BossPhaseState.Phase3_StarlightCollapse:
+                RunPhase3StarlightCollapse(target);
+                break;
             case BossPhaseState.Phase25_AxiomSchism:
                 RunPhase25AxiomSchism(target);
                 break;
@@ -464,6 +497,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
     {
         if (!_phase2Triggered)
             return Math.Max(2, (int)MathF.Ceiling(NPC.lifeMax * Balance.Phase2HealthRatio));
+        if (!_phase3Triggered)
+            return Math.Max(2, (int)MathF.Ceiling(NPC.lifeMax * Balance.Phase3HealthRatio));
         if (_orbProfile.UnlocksAxiomSchism && !_phase25Triggered)
             return Math.Max(2, (int)MathF.Ceiling(NPC.lifeMax * Balance.Phase25HealthRatio));
         if (!_desperateTriggered)
@@ -477,6 +512,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
     {
         if (_state is BossPhaseState.IntroRitual
             or BossPhaseState.Phase2Transition_MeditationHell
+            or BossPhaseState.Phase3Transition_CosmicDescent
             or BossPhaseState.Phase25_AxiomSchism
             or BossPhaseState.Desperate_SampoCollapse
             or BossPhaseState.Desperate_TrueAxiomApotheosis
@@ -492,7 +528,16 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             return;
         }
 
-        if (_phase2Triggered && _orbProfile.UnlocksAxiomSchism && !_phase25Triggered
+        if (_phase2Triggered && !_phase3Triggered && NPC.life <= (int)MathF.Ceiling(NPC.lifeMax * Balance.Phase3HealthRatio))
+        {
+            _phase3Triggered = true;
+            TransitionTo(BossPhaseState.Phase3Transition_CosmicDescent);
+            BeginPhase3Transition(target);
+            BroadcastLine("Let's fall beyond the constellations...", Color.White);
+            return;
+        }
+
+        if (_phase3Triggered && _orbProfile.UnlocksAxiomSchism && !_phase25Triggered
             && NPC.life <= (int)MathF.Ceiling(NPC.lifeMax * Balance.Phase25HealthRatio))
         {
             _phase25Triggered = true;
@@ -502,7 +547,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             return;
         }
 
-        if (_phase2Triggered && !_desperateTriggered
+        if (_phase3Triggered && !_desperateTriggered
             && NPC.life <= (int)MathF.Ceiling(NPC.lifeMax * Balance.DesperateHealthRatio))
         {
             _desperateTriggered = true;
@@ -514,8 +559,9 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     private void TransitionTo(BossPhaseState next)
     {
-        // Сферы Триады относятся к 1-й фазе — при входе во 2-ю фазу (и далее) полностью очищаем их!
         bool killWards = next is BossPhaseState.Phase2_UnboundArcana
+            or BossPhaseState.Phase3Transition_CosmicDescent
+            or BossPhaseState.Phase3_StarlightCollapse
             or BossPhaseState.Desperate_SampoCollapse
             or BossPhaseState.Desperate_TrueAxiomApotheosis
             or BossPhaseState.DeathSupernova;
@@ -531,6 +577,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         _attackCycleIndex = 0;
         ResetAttackTransientState();
         ResetPhase2AbyssState(enteringPhase2: next == BossPhaseState.Phase2_UnboundArcana);
+        if (next != BossPhaseState.Phase3Transition_CosmicDescent)
+            ResetPhase3TransitionState();
 
         if (CanSendRuby && CountOwnedProjectiles(ModContent.ProjectileType<MinaAmuletWardOrbProjectile>()) == 0)
             SpawnAmuletWardOrbs();
@@ -684,7 +732,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     public override bool CheckDead()
     {
-        if (!_phase2Triggered || !_desperateTriggered)
+        if (!_phase2Triggered || !_phase3Triggered || !_desperateTriggered)
         {
             NPC.life = Math.Max(2, GetMinimumAllowedLife());
             NPC.netUpdate = true;
@@ -703,7 +751,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     public override bool PreDraw(SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
     {
-        if (IsHiddenInWhiteAbyss)
+        if (IsHiddenInWhiteAbyss || IsMinaHiddenForPhase3Transition)
             return false;
 
         if (_state == BossPhaseState.DeathSupernova)

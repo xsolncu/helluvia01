@@ -35,7 +35,18 @@ public static partial class EffectDrawing
         float DepthZB,
         float MaxSpawnZ,
         float Seed,
-        byte ColorKind
+        byte ColorKind,
+        bool IsLongitudinal = false
+    );
+
+    public readonly record struct AbyssWeaveTetherSnapshot(
+        Vector2 MinaWorld,
+        Vector2 TargetWorld,
+        float TargetZ,
+        float Progress01,
+        float Alpha,
+        byte ColorKind,
+        bool IsFlipBurst
     );
 
     public readonly record struct AbyssShootingStarSnapshot(
@@ -50,6 +61,49 @@ public static partial class EffectDrawing
         int TrailCount,
         float TornadoCueStrength = 0f,
         float TornadoPassWorldY = 0f
+    );
+
+    public readonly record struct AbyssZAmbushSnapshot(
+        bool Active,
+        byte Stage,            // 1 = Vanish, 2 = BallisticCross, 3 = ClassicDash, 4 = CrossFlash, 5 = CrossDash, 6 = Recover
+        float DepthZ,
+        Vector2 CrossWorld,
+        Vector2 VanishWorld,
+        float VanishFlash01,
+        float WhiteFlash01,    // 0 = deep crimson cross, 1 = blinding pure WHITE "DASH NOW!" flash
+        float CrossSpinAngle,
+        bool WasParried,
+        float SpawnFlash01 = 0f,
+        float CrossCharge01 = 0f,
+        float CrossAimAngle = 0f
+    );
+
+    public readonly record struct AbyssRhythmBreakSnapshot(
+        Vector2 BossWorld,
+        int Charges,
+        int MaxCharges,
+        float Stagger01,
+        float Pulse01,
+        bool Active
+    );
+
+    public readonly record struct AbyssCorridorLayerSnapshot(
+        Vector2 CenterWorld,
+        float AngleRad,
+        float HalfGapPx,
+        float DepthZ,
+        float SpawnDepthZ,
+        float PlaneFlash01,
+        float Seed,
+        byte ColorKind // 0 = Pure White Corridor, 1 = Bright White Angle-Shift Lead, 2 = Blazing White 90deg Flip Lead
+    );
+
+    public readonly record struct AbyssMinaStarFormSnapshot(
+        bool Active,
+        Vector2 PositionWorld,
+        Vector2 Velocity,
+        float Intensity,
+        int TrailCount
     );
 
     private readonly struct Phase2StarNode
@@ -102,13 +156,14 @@ public static partial class EffectDrawing
     private const float Phase2NearClipZ = 0.22f;
 
     private const int MaxDepthLaserRenderItems = 64;
-    private const int MaxDepthConstellStarRenderItems = 320;
-    private const int MaxDepthConstellEdgeRenderItems = 680;
-    private const int MaxDepthShootingStarRenderItems = 140;
+    private const int MaxDepthConstellStarRenderItems = 360;
+    private const int MaxDepthConstellEdgeRenderItems = 780;
+    private const int MaxDepthShootingStarRenderItems = 164;
+    private const int MaxDepthCorridorLayerRenderItems = 72;
     private const int DepthSortScratchCapacity =
         Phase2ConstellationLayerCount + Phase2GlyphLayerCount +
         MaxDepthLaserRenderItems + MaxDepthConstellStarRenderItems + MaxDepthConstellEdgeRenderItems +
-        MaxDepthShootingStarRenderItems + 16;
+        MaxDepthShootingStarRenderItems + MaxDepthCorridorLayerRenderItems + 24;
 
     private static Phase2StarNode[,]? _p2Stars;
     private static Phase2GlyphNode[,]? _p2Glyphs;
@@ -207,6 +262,47 @@ public static partial class EffectDrawing
         return farFade * nearFade;
     }
 
+    private readonly record struct CorridorVectorBlurMask(
+        bool Active,
+        Vector2 CenterScreen,
+        Vector2 PerpAxis,
+        float SafeHalfPx,
+        float Strength
+    );
+
+    private static CorridorVectorBlurMask ComputeCorridorVectorBlurMask(
+        ReadOnlySpan<AbyssCorridorLayerSnapshot> corridorLayers,
+        Vector2 centerCanvas,
+        Matrix view,
+        Vector2 pad)
+    {
+        if (corridorLayers.Length == 0)
+            return default;
+
+        int bestIdx = -1;
+        float bestDist = float.MaxValue;
+        for (int i = 0; i < corridorLayers.Length; i++)
+        {
+            float z = corridorLayers[i].DepthZ;
+            if (z < 0.55f) continue;
+            float d = MathF.Abs(z - 1.0f);
+            if (d < bestDist)
+            {
+                bestDist = d;
+                bestIdx = i;
+            }
+        }
+        if (bestIdx < 0)
+            bestIdx = 0;
+
+        ref readonly AbyssCorridorLayerSnapshot best = ref corridorLayers[bestIdx];
+        Vector2 scCenter = ProjectWorldPoint3D(best.CenterWorld, 1.0f, centerCanvas, view, pad);
+        Vector2 dir = best.AngleRad.ToRotationVector2();
+        Vector2 perp = new(-dir.Y, dir.X);
+        float safeHalf = best.HalfGapPx + 42f;
+        return new CorridorVectorBlurMask(true, scCenter, perp, safeHalf, 1.0f);
+    }
+
     private readonly struct DepthRenderItem : IComparable<DepthRenderItem>
     {
         public readonly float Z;
@@ -222,6 +318,32 @@ public static partial class EffectDrawing
 
         // Back-to-front (убывание Z) для zero-alloc Span.Sort()
         public int CompareTo(DepthRenderItem other) => other.Z.CompareTo(Z);
+    }
+
+    /// <summary>
+    /// Единый расчёт экранной позиции Гаргантюа в правом верхнем углу с глубоким параллаксом,
+    /// чтобы и сама чёрная дыра, и исходящие из неё срезы стыковались пиксель-в-пиксель!
+    /// </summary>
+    public static Vector2 ComputePhase2GargantuaScreenPos(
+        Vector2 blackHoleAnchorWorld,
+        Vector2 bgDriftOffset,
+        int viewportWidth,
+        int viewportHeight,
+        float centerBlend = 0f)
+    {
+        Vector2 camCenter = Main.screenPosition + new Vector2(Main.screenWidth, Main.screenHeight) * 0.5f;
+        Vector2 camDelta = blackHoleAnchorWorld != Vector2.Zero ? (camCenter - blackHoleAnchorWorld) : Vector2.Zero;
+        Vector2 parallaxShift = Vector2.Clamp(
+            -camDelta * 0.048f + bgDriftOffset * 0.020f,
+            new Vector2(-viewportWidth * 0.18f, -viewportHeight * 0.14f),
+            new Vector2(viewportWidth * 0.16f, viewportHeight * 0.16f)
+        );
+        Vector2 cornerPos = new Vector2(viewportWidth * 0.85f, viewportHeight * 0.18f) + parallaxShift;
+        if (centerBlend <= 0.001f)
+            return cornerPos;
+
+        Vector2 screenCenter = new(viewportWidth * 0.5f, viewportHeight * 0.5f);
+        return Vector2.Lerp(cornerPos, screenCenter, Math.Clamp(centerBlend, 0f, 1f));
     }
 
     public static void DrawPhase2AbyssBackground(
@@ -243,7 +365,13 @@ public static partial class EffectDrawing
         float blackHoleIntensity = 0.62f,
         Vector2 blackHoleAnchorWorld = default,
         Vector2 bgDriftOffset = default,
-        float tornadoIntensity = 0f)
+        float tornadoIntensity = 0f,
+        AbyssZAmbushSnapshot ambush = default,
+        ReadOnlySpan<Vector3> ambushBallisticTrail = default,
+        ReadOnlySpan<AbyssCorridorLayerSnapshot> corridorLayers = default,
+        float blackHoleCenterBlend = 0f,
+        float webGlint01 = 0f,
+        float webSurgeBoost = 0f)
     {
         if (Main.dedServ || opacity <= 0.01f || viewportWidth <= 0 || viewportHeight <= 0)
             return;
@@ -267,16 +395,9 @@ public static partial class EffectDrawing
         float bhDiam = 0f;
         if (hasBlackHole)
         {
-            Vector2 camCenter = Main.screenPosition + new Vector2(Main.screenWidth, Main.screenHeight) * 0.5f;
-            Vector2 camDelta = blackHoleAnchorWorld != Vector2.Zero ? (camCenter - blackHoleAnchorWorld) : Vector2.Zero;
-            Vector2 parallaxShift = Vector2.Clamp(
-                -camDelta * 0.048f + bgDriftOffset * 0.020f,
-                new Vector2(-viewportWidth * 0.18f, -viewportHeight * 0.14f),
-                new Vector2(viewportWidth * 0.16f, viewportHeight * 0.16f)
-            );
-            bhPos = new Vector2(viewportWidth * 0.85f, viewportHeight * 0.18f) + parallaxShift;
+            bhPos = ComputePhase2GargantuaScreenPos(blackHoleAnchorWorld, bgDriftOffset, viewportWidth, viewportHeight, blackHoleCenterBlend);
             float minDim = Math.Min(viewportWidth, viewportHeight);
-            bhDiam = minDim * 1.12f * Math.Clamp(blackHoleScale, 0.25f, 1.45f);
+            bhDiam = minDim * 1.12f * Math.Clamp(blackHoleScale, 0.25f, 2.25f);
         }
 
         if (fallBoost > 0.02f)
@@ -310,6 +431,11 @@ public static partial class EffectDrawing
                 bgItems[bgCount++] = new DepthRenderItem(z, 1, g);
         }
 
+        Vector2 screenSize = new(Main.screenWidth, Main.screenHeight);
+        Vector2 pad = (vpSize - screenSize) * 0.5f;
+        Matrix view = Main.GameViewMatrix.TransformationMatrix;
+        CorridorVectorBlurMask corridorBlur = ComputeCorridorVectorBlurMask(corridorLayers, vpCenter, view, pad);
+
         SortDepthItemsBackToFront(bgItems[..bgCount]);
 
         for (int i = 0; i < bgCount; i++)
@@ -317,9 +443,9 @@ public static partial class EffectDrawing
             ref readonly DepthRenderItem it = ref bgItems[i];
             float layerRoll = spaceRollAngle + forwardTwistPerZ * (Phase2AbyssZMax - it.Z);
             if (it.Kind == 0)
-                DrawPhase2ConstellationLayer(sb, it.Index, it.Z, vpCenter, vpSize, op, fallBoost, layerRoll, bgDriftOffset, bhPos, bhDiam, time);
-            else
-                DrawPhase2GlyphLayer(sb, it.Index, it.Z, vpCenter, vpSize, op, fallBoost, layerRoll, bgDriftOffset, bhPos, bhDiam, time);
+                DrawPhase2ConstellationLayer(sb, it.Index, it.Z, vpCenter, vpSize, op, fallBoost, layerRoll, bgDriftOffset, bhPos, bhDiam, time, corridorBlur);
+            else if (it.Kind == 1)
+                DrawPhase2GlyphLayer(sb, it.Index, it.Z, vpCenter, vpSize, op, fallBoost, layerRoll, bgDriftOffset, bhPos, bhDiam, time, corridorBlur);
         }
 
         // === ПРОХОД 2 (ПОВЕРХ БЭКГРАУНДА, СТРОГО ПОД ГАРГАНТЮА, ЛАЗЕРАМИ, ПАУТИНОЙ И ЗВЁЗДАМИ!): ===
@@ -343,7 +469,8 @@ public static partial class EffectDrawing
                 diskTiltRad: blackHoleTiltRad,
                 opacity: op,
                 spinSpeed: spinSpd,
-                intensity: blackHoleIntensity
+                intensity: blackHoleIntensity,
+                centerClear: Math.Clamp(blackHoleCenterBlend, 0f, 1f)
             );
         }
 
@@ -383,11 +510,18 @@ public static partial class EffectDrawing
                 items[count++] = new DepthRenderItem(shootingStars[i].DepthZ, 6, i);
         }
 
-        SortDepthItemsBackToFront(items[..count]);
+        int corrCap = Math.Min(corridorLayers.Length, MaxDepthCorridorLayerRenderItems);
+        for (int i = 0; i < corrCap; i++)
+        {
+            if (corridorLayers[i].DepthZ > Phase2BgFgSplitZ)
+                items[count++] = new DepthRenderItem(corridorLayers[i].DepthZ, 8, i);
+        }
 
-        Vector2 screenSize = new(Main.screenWidth, Main.screenHeight);
-        Vector2 pad = (vpSize - screenSize) * 0.5f;
-        Matrix view = Main.GameViewMatrix.TransformationMatrix;
+        // Баллистическая звезда всегда выше Гаргантюа (z > 1.05) — не теряется за чёрной дырой!
+        if (ambush.Active && ambush.Stage == 2 && ambush.DepthZ > Phase2BgFgSplitZ)
+            items[count++] = new DepthRenderItem(ambush.DepthZ, 7, 0);
+
+        SortDepthItemsBackToFront(items[..count]);
 
         for (int i = 0; i < count; i++)
         {
@@ -398,13 +532,19 @@ public static partial class EffectDrawing
                     DrawPhase2DepthLaser(sb, in lasers[it.Index], vpCenter, vpSize, view, pad, op, time);
                     break;
                 case 3:
-                    DrawPhase2ConstellEdge3D(sb, in constellEdges[it.Index], vpCenter, vpSize, view, pad, op, time, isBackgroundPass: true);
+                    DrawPhase2ConstellEdge3D(sb, in constellEdges[it.Index], vpCenter, vpSize, view, pad, op, time, isBackgroundPass: true, webGlint01: webGlint01, webSurgeBoost: webSurgeBoost);
                     break;
                 case 4:
                     DrawPhase2ConstellStar3D(sb, in constellStars[it.Index], vpCenter, vpSize, view, pad, op, spaceRollAngle, time);
                     break;
                 case 6:
                     DrawPhase2ShootingStar3D(sb, in shootingStars[it.Index], shootingTrailBuffer, vpCenter, vpSize, view, pad, op, time);
+                    break;
+                case 7:
+                    DrawPhase2BallisticZCross(sb, in ambush, ambushBallisticTrail, vpCenter, vpSize, view, pad, op, time);
+                    break;
+                case 8:
+                    DrawPhase2CorridorLaserPair(sb, in corridorLayers[it.Index], vpCenter, vpSize, view, pad, op, time);
                     break;
             }
         }
@@ -425,7 +565,17 @@ public static partial class EffectDrawing
         int canvasHeight,
         float forwardTwistPerZ = 0f,
         Vector2 bgDriftOffset = default,
-        float tornadoIntensity = 0f)
+        float tornadoIntensity = 0f,
+        Vector2 blackHoleAnchorWorld = default,
+        AbyssZAmbushSnapshot ambush = default,
+        ReadOnlySpan<Vector3> ambushBallisticTrail = default,
+        AbyssRhythmBreakSnapshot rhythm = default,
+        ReadOnlySpan<AbyssCorridorLayerSnapshot> corridorLayers = default,
+        AbyssMinaStarFormSnapshot minaStarForm = default,
+        ReadOnlySpan<Vector2> minaStarTrail = default,
+        float webGlint01 = 0f,
+        float webSurgeBoost = 0f,
+        ReadOnlySpan<AbyssWeaveTetherSnapshot> weaveTethers = default)
     {
         if (Main.dedServ || opacity <= 0.01f || canvasWidth <= 0 || canvasHeight <= 0)
             return;
@@ -489,7 +639,15 @@ public static partial class EffectDrawing
                 items[count++] = new DepthRenderItem(shootingStars[i].DepthZ, 6, i);
         }
 
-        if (count == 0 && tornadoIntensity <= 0.01f)
+        int corrCap = Math.Min(corridorLayers.Length, MaxDepthCorridorLayerRenderItems);
+        for (int i = 0; i < corrCap; i++)
+        {
+            if (corridorLayers[i].DepthZ <= Phase2BgFgSplitZ)
+                items[count++] = new DepthRenderItem(corridorLayers[i].DepthZ, 8, i);
+        }
+
+        bool hasDuelVfx = ambush.Active || ambush.VanishFlash01 > 0.01f || rhythm.Active || minaStarForm.Active || weaveTethers.Length > 0;
+        if (count == 0 && tornadoIntensity <= 0.01f && !hasDuelVfx)
             return;
 
         SortDepthItemsBackToFront(items[..count]);
@@ -499,6 +657,7 @@ public static partial class EffectDrawing
         Vector2 screenSize = new(Main.screenWidth, Main.screenHeight);
         Vector2 pad = (canvasSize - screenSize) * 0.5f;
         Matrix view = Main.GameViewMatrix.TransformationMatrix;
+        CorridorVectorBlurMask corridorBlurFg = ComputeCorridorVectorBlurMask(corridorLayers, canvasCenter, view, pad);
 
         for (int i = 0; i < count; i++)
         {
@@ -507,22 +666,25 @@ public static partial class EffectDrawing
             switch (it.Kind)
             {
                 case 0:
-                    DrawPhase2ConstellationLayer(sb, it.Index, it.Z, canvasCenter, canvasSize, op * Math.Min(1f, fallBoost * 1.4f), fallBoost, layerRoll, bgDriftOffset, Vector2.Zero, 0f, time);
+                    DrawPhase2ConstellationLayer(sb, it.Index, it.Z, canvasCenter, canvasSize, op * Math.Min(1f, fallBoost * 1.4f), fallBoost, layerRoll, bgDriftOffset, Vector2.Zero, 0f, time, corridorBlurFg);
                     break;
                 case 1:
-                    DrawPhase2GlyphLayer(sb, it.Index, it.Z, canvasCenter, canvasSize, op * Math.Min(1f, fallBoost * 1.35f), fallBoost, layerRoll, bgDriftOffset, Vector2.Zero, 0f, time);
+                    DrawPhase2GlyphLayer(sb, it.Index, it.Z, canvasCenter, canvasSize, op * Math.Min(1f, fallBoost * 1.35f), fallBoost, layerRoll, bgDriftOffset, Vector2.Zero, 0f, time, corridorBlurFg);
                     break;
                 case 2:
                     DrawPhase2DepthLaser(sb, in lasers[it.Index], canvasCenter, canvasSize, view, pad, op, time);
                     break;
                 case 3:
-                    DrawPhase2ConstellEdge3D(sb, in constellEdges[it.Index], canvasCenter, canvasSize, view, pad, op, time, isBackgroundPass: false);
+                    DrawPhase2ConstellEdge3D(sb, in constellEdges[it.Index], canvasCenter, canvasSize, view, pad, op, time, isBackgroundPass: false, webGlint01: webGlint01, webSurgeBoost: webSurgeBoost);
                     break;
                 case 4:
                     DrawPhase2ConstellStar3D(sb, in constellStars[it.Index], canvasCenter, canvasSize, view, pad, op, spaceRollAngle, time);
                     break;
                 case 6:
                     DrawPhase2ShootingStar3D(sb, in shootingStars[it.Index], shootingTrailBuffer, canvasCenter, canvasSize, view, pad, op, time);
+                    break;
+                case 8:
+                    DrawPhase2CorridorLaserPair(sb, in corridorLayers[it.Index], canvasCenter, canvasSize, view, pad, op, time);
                     break;
             }
         }
@@ -536,6 +698,37 @@ public static partial class EffectDrawing
 
         if (laserCap >= 2)
             DrawPhase2LaserIntersections(sb, lasers[..laserCap], canvasCenter, canvasSize, view, pad, op, time);
+
+        // Короткая вспышка исчезновения Мины в точке нырка
+        if (ambush.VanishFlash01 > 0.01f)
+            DrawPhase2AmbushVanishPop(sb, ambush.VanishWorld, ambush.VanishFlash01, canvasSize, view, pad, op);
+
+        // Баллистическая алая звезда:
+        // - На z <= 1.05 рисуем целиком на переднем плане;
+        // - На z > 1.05 рисуем поверх белых лазеров контрастную алую вспышку спавна и стробоскоп-маяк,
+        //   чтобы звезда НИКОГДА не растворялась на фоне 50 белых лучей!
+        if (ambush.Active && ambush.Stage == 2)
+        {
+            if (ambush.DepthZ <= Phase2BgFgSplitZ)
+                DrawPhase2BallisticZCross(sb, in ambush, ambushBallisticTrail, canvasCenter, canvasSize, view, pad, op, time);
+            else
+                DrawPhase2BallisticForegroundOverlay(sb, in ambush, canvasCenter, canvasSize, view, pad, op, time);
+        }
+        else if (ambush.Active && ambush.Stage == 4)
+        {
+            DrawPhase2CrossTelegraphStar(sb, in ambush, canvasSize, view, pad, op, time);
+        }
+
+        // Золотисто-белые нити-натяжители, которыми Мина-звезда в реальном времени плетёт 3D-паутину!
+        if (weaveTethers.Length > 0)
+            DrawPhase2WeaveTethers(sb, weaveTethers, canvasCenter, canvasSize, view, pad, op, time);
+
+        // Превращение Мины в летающую звезду во время 3D-паутины!
+        if (minaStarForm.Active)
+            DrawPhase2MinaFlyingStar(sb, in minaStarForm, minaStarTrail, canvasSize, view, pad, op, time);
+
+        if (rhythm.Active)
+            DrawPhase2RhythmSigils(sb, in rhythm, canvasSize, view, pad, op, time);
     }
 
     private static void SortDepthItemsBackToFront(Span<DepthRenderItem> items)
@@ -610,7 +803,8 @@ public static partial class EffectDrawing
         Vector2 bgDriftOffset,
         Vector2 bhPos,
         float bhDiamPx,
-        float time)
+        float time,
+        CorridorVectorBlurMask corridorBlur = default)
     {
         float env = DepthVisibilityEnvelope(z);
         if (env <= 0.01f)
@@ -665,6 +859,33 @@ public static partial class EffectDrawing
             Color lineCol = GetPhase2PaletteColor(n.ColorKind, depthNorm);
             float w = Math.Clamp(1.85f * invZ, 0.85f, 4.6f);
             float aLine = layerAlpha * shimmer;
+            float outBlur = 0f;
+            if (corridorBlur.Active)
+            {
+                Vector2 midPt = 0.5f * (a + b);
+                float pDist = MathF.Abs(Vector2.Dot(midPt - corridorBlur.CenterScreen, corridorBlur.PerpAxis));
+                outBlur = MathHelper.SmoothStep(0f, 1f, Math.Clamp((pDist - corridorBlur.SafeHalfPx) / 72f, 0f, 1f)) * corridorBlur.Strength;
+                aLine *= MathHelper.Lerp(0.40f, 1.0f, outBlur);
+            }
+
+            // Мягкий радиальный Z-VectorBlur на рёбра созвездий СТРОГО ВНЕ коридора!
+            if (outBlur > 0.08f)
+            {
+                for (int eb = 1; eb <= 2; eb++)
+                {
+                    float pull = (0.048f * eb) * outBlur;
+                    Vector2 ea = Vector2.Lerp(a, vpCenter, pull);
+                    Vector2 ebPt = Vector2.Lerp(b, vpCenter, pull);
+                    Vector2 ed = ebPt - ea;
+                    float elen = ed.Length();
+                    if (elen > 4f)
+                    {
+                        float eAlpha = aLine * (eb == 1 ? 0.34f : 0.16f) * outBlur;
+                        sb.Draw(ribbon, ea, null, Emission(lineCol, eAlpha),
+                            ed.ToRotation(), ribOrig, new Vector2(elen / ribbon.Width, (w * (2.8f + eb)) / ribbon.Height), SpriteEffects.None, 0f);
+                    }
+                }
+            }
 
             sb.Draw(ribbon, a, null, Emission(lineCol, 0.36f * aLine),
                 rot, ribOrig, new Vector2(len / ribbon.Width, (w * 3.6f) / ribbon.Height), SpriteEffects.None, 0f);
@@ -695,18 +916,65 @@ public static partial class EffectDrawing
             sb.Draw(diamond, sc, null, Emission(core, 0.98f * a),
                 spaceRollAngle + MathHelper.PiOver2, diamOrig, new Vector2((sz * 0.76f) / diamond.Width, (sz * 0.12f) / diamond.Height), SpriteEffects.None, 0f);
 
-            if (fallBoost > 0.08f)
+            float starOutBlur = 0f;
+            if (corridorBlur.Active)
+            {
+                float pDist = MathF.Abs(Vector2.Dot(sc - corridorBlur.CenterScreen, corridorBlur.PerpAxis));
+                starOutBlur = MathHelper.SmoothStep(0f, 1f, Math.Clamp((pDist - corridorBlur.SafeHalfPx) / 72f, 0f, 1f)) * corridorBlur.Strength;
+            }
+
+            if (fallBoost > 0.08f || starOutBlur > 0.08f)
             {
                 Vector2 radial = sc - vpCenter;
                 float rDist = radial.Length();
                 if (rDist > 16f)
                 {
                     float rAng = radial.ToRotation();
-                    float streakLen = Math.Clamp((rDist * 0.21f + 24f) * fallBoost * invZ, 10f, 210f);
-                    float streakThick = Math.Clamp(sz * 0.24f, 1.4f, 6.2f);
-                    sb.Draw(needle, sc, null, Emission(col, 0.50f * fallBoost * a),
+                    float blurMul = 1f + 0.85f * starOutBlur;
+                    float streakLen = Math.Clamp((rDist * 0.21f + 24f) * Math.Max(fallBoost, starOutBlur) * invZ * blurMul, 10f, 290f);
+                    float streakThick = Math.Clamp(sz * (0.24f + 0.14f * starOutBlur), 1.4f, 8.8f);
+                    sb.Draw(needle, sc, null, Emission(col, Math.Clamp((0.50f * fallBoost + 0.34f * starOutBlur) * a, 0f, 1f)),
                         rAng + MathHelper.Pi, needleOrig, new Vector2(streakLen / needle.Width, streakThick / needle.Height), SpriteEffects.None, 0f);
+                    if (starOutBlur > 0.15f)
+                    {
+                        sb.Draw(needle, sc, null, Emission(Color.White, 0.42f * starOutBlur * a),
+                            rAng + MathHelper.Pi, needleOrig, new Vector2((streakLen * 0.65f) / needle.Width, (streakThick * 0.42f) / needle.Height), SpriteEffects.None, 0f);
+                    }
                 }
+            }
+        }
+    }
+
+    private static void DrawAbyssGlyphStrokes(
+        SpriteBatch sb,
+        Vector2 sc,
+        int glyphIdx,
+        float glyphScale,
+        float cRot,
+        float sRot,
+        float strokeW,
+        Color col,
+        float alpha,
+        float whiteCoreAlpha)
+    {
+        Texture2D pixel = TextureAssets.MagicPixel.Value;
+        Vector4[] strokes = AbyssGlyphs[glyphIdx];
+        for (int s = 0; s < strokes.Length; s++)
+        {
+            Vector4 seg = strokes[s];
+            Vector2 p0 = sc + new Vector2(seg.X * cRot - seg.Y * sRot, seg.X * sRot + seg.Y * cRot) * glyphScale;
+            Vector2 p1 = sc + new Vector2(seg.Z * cRot - seg.W * sRot, seg.Z * sRot + seg.W * cRot) * glyphScale;
+            Vector2 d = p1 - p0;
+            float len = d.Length();
+            if (len < 0.5f) continue;
+
+            float segRot = d.ToRotation();
+            sb.Draw(pixel, p0, new Rectangle(0, 0, 1, 1), Emission(col, 0.88f * alpha),
+                segRot, new Vector2(0f, 0.5f), new Vector2(len, strokeW), SpriteEffects.None, 0f);
+            if (whiteCoreAlpha > 0.01f)
+            {
+                sb.Draw(pixel, p0, new Rectangle(0, 0, 1, 1), Emission(Color.White, whiteCoreAlpha * alpha),
+                    segRot, new Vector2(0f, 0.5f), new Vector2(len, strokeW * 0.42f), SpriteEffects.None, 0f);
             }
         }
     }
@@ -723,7 +991,8 @@ public static partial class EffectDrawing
         Vector2 bgDriftOffset,
         Vector2 bhPos,
         float bhDiamPx,
-        float time)
+        float time,
+        CorridorVectorBlurMask corridorBlur = default)
     {
         float env = DepthVisibilityEnvelope(z);
         if (env <= 0.01f)
@@ -739,7 +1008,6 @@ public static partial class EffectDrawing
         var glyphs = _p2Glyphs!;
         int libCount = AbyssGlyphs.Length;
         Vector2 camCenter = Main.screenPosition + new Vector2(Main.screenWidth, Main.screenHeight) * 0.5f;
-        Texture2D pixel = TextureAssets.MagicPixel.Value;
         Texture2D bloom = SoftBloomCircle;
         Vector2 bloomOrig = bloom.Size() * 0.5f;
 
@@ -777,25 +1045,24 @@ public static partial class EffectDrawing
                     0f, bloomOrig, (24f * glyphScale) / bloom.Width, SpriteEffects.None, 0f);
             }
 
-            Vector4[] strokes = AbyssGlyphs[glyphIdx];
-            for (int s = 0; s < strokes.Length; s++)
+            if (corridorBlur.Active)
             {
-                Vector4 seg = strokes[s];
-                Vector2 p0 = sc + new Vector2(seg.X * cRot - seg.Y * sRot, seg.X * sRot + seg.Y * cRot) * glyphScale;
-                Vector2 p1 = sc + new Vector2(seg.Z * cRot - seg.W * sRot, seg.Z * sRot + seg.W * cRot) * glyphScale;
-                Vector2 d = p1 - p0;
-                float len = d.Length();
-                if (len < 0.5f) continue;
-
-                float segRot = d.ToRotation();
-                sb.Draw(pixel, p0, new Rectangle(0, 0, 1, 1), Emission(col, 0.88f * a),
-                    segRot, new Vector2(0f, 0.5f), new Vector2(len, strokeW), SpriteEffects.None, 0f);
-                if (depthNorm > 0.35f)
+                float pDist = MathF.Abs(Vector2.Dot(sc - corridorBlur.CenterScreen, corridorBlur.PerpAxis));
+                float outBlur = MathHelper.SmoothStep(0f, 1f, Math.Clamp((pDist - corridorBlur.SafeHalfPx) / 72f, 0f, 1f)) * corridorBlur.Strength;
+                a *= MathHelper.Lerp(0.36f, 1.0f, outBlur);
+                if (outBlur > 0.10f)
                 {
-                    sb.Draw(pixel, p0, new Rectangle(0, 0, 1, 1), Emission(Color.White, (0.42f + 0.36f * flipGlint) * a),
-                        segRot, new Vector2(0f, 0.5f), new Vector2(len, strokeW * 0.42f), SpriteEffects.None, 0f);
+                    for (int eb = 1; eb <= 2; eb++)
+                    {
+                        float pull = (0.044f * eb) * outBlur;
+                        Vector2 eSc = Vector2.Lerp(sc, vpCenter, pull);
+                        float eScale = glyphScale * (1f - 0.09f * eb);
+                        float eAlpha = a * (eb == 1 ? 0.34f : 0.16f) * outBlur;
+                        DrawAbyssGlyphStrokes(sb, eSc, glyphIdx, eScale, cRot, sRot, strokeW * 1.15f, col, eAlpha, whiteCoreAlpha: 0f);
+                    }
                 }
             }
+            DrawAbyssGlyphStrokes(sb, sc, glyphIdx, glyphScale, cRot, sRot, strokeW, col, a, whiteCoreAlpha: depthNorm > 0.35f ? (0.42f + 0.36f * flipGlint) : 0f);
         }
     }
 
@@ -847,27 +1114,37 @@ public static partial class EffectDrawing
         Vector2 pad,
         float opacity,
         float time,
-        bool isBackgroundPass)
+        bool isBackgroundPass,
+        float webGlint01 = 0f,
+        float webSurgeBoost = 0f)
     {
-        float zA = edge.DepthZA;
-        float zB = edge.DepthZB;
+        float origZA = edge.DepthZA;
+        float origZB = edge.DepthZB;
+        float zA = origZA;
+        float zB = origZB;
         Vector2 wA = edge.WorldA;
         Vector2 wB = edge.WorldB;
 
         if (zA < Phase2NearClipZ && zB < Phase2NearClipZ)
             return;
 
+        // Исходный параметрический диапазон [clipU0, clipU1] по необрезанному ребру
+        float clipU0 = 0f;
+        float clipU1 = 1f;
+
         if (zA < Phase2NearClipZ)
         {
             float t = (Phase2NearClipZ - zA) / Math.Max(0.0001f, zB - zA);
             wA = Vector2.Lerp(wA, wB, t);
             zA = Phase2NearClipZ;
+            clipU0 = MathHelper.Lerp(clipU0, clipU1, t);
         }
         else if (zB < Phase2NearClipZ)
         {
             float t = (Phase2NearClipZ - zB) / Math.Max(0.0001f, zA - zB);
             wB = Vector2.Lerp(wB, wA, t);
             zB = Phase2NearClipZ;
+            clipU1 = MathHelper.Lerp(clipU1, clipU0, t);
         }
 
         if (isBackgroundPass)
@@ -878,12 +1155,14 @@ public static partial class EffectDrawing
                 float t = (Phase2BgFgSplitZ - zA) / Math.Max(0.0001f, zB - zA);
                 wA = Vector2.Lerp(wA, wB, t);
                 zA = Phase2BgFgSplitZ;
+                clipU0 = MathHelper.Lerp(clipU0, clipU1, t);
             }
             else if (zB < Phase2BgFgSplitZ)
             {
                 float t = (Phase2BgFgSplitZ - zB) / Math.Max(0.0001f, zA - zB);
                 wB = Vector2.Lerp(wB, wA, t);
                 zB = Phase2BgFgSplitZ;
+                clipU1 = MathHelper.Lerp(clipU1, clipU0, t);
             }
         }
         else
@@ -894,17 +1173,29 @@ public static partial class EffectDrawing
                 float t = (Phase2BgFgSplitZ - zA) / Math.Min(-0.0001f, zB - zA);
                 wA = Vector2.Lerp(wA, wB, t);
                 zA = Phase2BgFgSplitZ;
+                clipU0 = MathHelper.Lerp(clipU0, clipU1, t);
             }
             else if (zB > Phase2BgFgSplitZ)
             {
                 float t = (Phase2BgFgSplitZ - zB) / Math.Min(-0.0001f, zA - zB);
                 wB = Vector2.Lerp(wB, wA, t);
                 zB = Phase2BgFgSplitZ;
+                clipU1 = MathHelper.Lerp(clipU1, clipU0, t);
             }
         }
 
         GetConstell3DPalette(edge.ColorKind, out Color primary, out Color secondary, out Color accent);
         Color darkInk = new(14, 2, 18);
+        Color whiteAura = new(206, 224, 255);
+        Color whiteMid = new(242, 248, 255);
+
+        // === ПРОКРАСКА «БЕЛАЯ ПАУТИНА -> ЦВЕТ» БЕГУЩЕЙ ЗВЕЗДОЙ-КРАСИЛЬЩИКОМ ===
+        float zPaintRef = edge.IsLongitudinal ? Math.Max(origZA, origZB) : (0.5f * (origZA + origZB));
+        float paintDelay = edge.IsLongitudinal ? 0.14f : (0.20f + Hash01(edge.Seed * 3.1f) * 0.18f);
+        float paintSpanZ = edge.IsLongitudinal ? 1.48f : 1.44f;
+        float paintU = Math.Clamp((edge.MaxSpawnZ - zPaintRef - paintDelay) / paintSpanZ, 0f, 1f);
+        bool paintFromB = edge.IsLongitudinal ? (origZB > origZA) : (((int)edge.Seed & 1) == 1);
+        bool activelyPainting = paintU > 0.015f && paintU < 0.985f;
 
         Texture2D ribbon = SoftBeamRibbon;
         Texture2D diamond = SoftSharpDiamond;
@@ -915,16 +1206,16 @@ public static partial class EffectDrawing
         Vector2 bloomOrig = bloom.Size() * 0.5f;
         Vector2 shockOrig = shock.Size() * 0.5f;
 
-        // Адаптивное число подсегментов по глубине наклона: плоские = 2, средние = 4, глубокие Z-тросы = 6!
         float zSpan = MathF.Abs(zB - zA);
         int subSegs = zSpan < 0.16f ? 2 : (zSpan < 0.55f ? 4 : 6);
+        if (activelyPainting && subSegs < 5)
+            subSegs = 5;
         int collarSeg = (subSegs + 1) / 2;
         bool allowCollar = zSpan > 0.24f || (((int)edge.Seed & 1) == 0);
 
         Vector2 prevSc = ProjectWorldPoint3D(wA, zA, canvasCenter, view, pad);
         Vector2 endSc = ProjectWorldPoint3D(wB, zB, canvasCenter, view, pad);
 
-        // Быстрый отсев полностью заэкрановых рёбер расширенного +900px пояса паутины (0 лишних draw calls!)
         if (Math.Max(prevSc.X, endSc.X) < -160f || Math.Min(prevSc.X, endSc.X) > canvasSize.X + 160f ||
             Math.Max(prevSc.Y, endSc.Y) < -160f || Math.Min(prevSc.Y, endSc.Y) > canvasSize.Y + 160f)
             return;
@@ -975,29 +1266,55 @@ public static partial class EffectDrawing
                         }
 
                         float invZ = 1f / Math.Max(0.24f, zMid);
-                        float coreW = Math.Clamp(17.5f * invZ * (1f + 0.58f * planePeak), 2.2f, 64f);
-                        float auraW = coreW * MathHelper.Lerp(2.40f, 3.30f, planePeak);
+                        float glint = Math.Clamp(webGlint01, 0f, 1f);
+                        float surge = Math.Clamp(webSurgeBoost, 0f, 1f);
+
+                        float origU = MathHelper.Lerp(clipU0, clipU1, uMid);
+                        float dirU = paintFromB ? (1f - origU) : origU;
+                        float painted01 = paintU >= 0.995f
+                            ? 1f
+                            : (paintU <= 0.005f ? 0f : MathHelper.SmoothStep(0f, 1f, Math.Clamp((paintU - dirU + 0.09f) / 0.18f, 0f, 1f)));
+
+                        float waveBoost = 0f;
+                        if (edge.IsLongitudinal)
+                        {
+                            float waveSpeed = 1.65f + 0.85f * surge;
+                            float wavePhase = (time * waveSpeed + zMid * 0.52f + edge.Seed * 0.03f) % 1f;
+                            float distW = MathF.Abs(wavePhase - 0.5f) * 2f;
+                            float pulseW = MathF.Exp(-distW * distW * 16f);
+                            float waveGate = MathHelper.SmoothStep(0f, 1f, Math.Clamp((zMid - 0.78f) / 0.24f, 0f, 1f));
+                            waveBoost = pulseW * waveGate;
+                        }
+
+                        float baseThick = edge.IsLongitudinal ? 11.8f : 17.5f;
+                        float paintThickMul = MathHelper.Lerp(0.84f, 1.0f, painted01);
+                        float coreW = Math.Clamp(baseThick * paintThickMul * invZ * (1f + 0.58f * planePeak + 0.42f * waveBoost + 0.28f * glint), 2.0f, 64f);
+                        float auraW = coreW * MathHelper.Lerp(2.25f, 3.35f, Math.Max(planePeak, waveBoost * 0.85f));
                         float rot = delta.ToRotation();
                         float shimmer = 0.88f + 0.12f * MathF.Sin(time * (14f + 12f * planePeak) + edge.Seed + uMid * 5.2f);
-                        float aDraw = Math.Clamp(segAlpha * shimmer, 0f, 1f);
+                        float duotoneWake = surge > 0.20f ? MathHelper.Lerp(0.58f, 1.0f, painted01) : 1.0f;
+                        float aDraw = Math.Clamp(segAlpha * duotoneWake * (shimmer + 0.34f * waveBoost + 0.30f * glint), 0f, 1f);
 
                         float drawLen = len + 3.0f;
-                        Color midCol = Color.Lerp(primary, secondary, 0.36f + 0.44f * planePeak);
-                        Color hotCore = Color.Lerp(secondary, Color.White, MathHelper.SmoothStep(0.18f, 1.0f, approach + 0.45f * planePeak));
+                        Color paintedMid = Color.Lerp(primary, secondary, Math.Clamp(0.36f + 0.44f * planePeak + 0.45f * waveBoost, 0f, 1f));
+                        Color segPrimary = Color.Lerp(whiteAura, primary, painted01);
+                        Color midCol = Color.Lerp(whiteMid, paintedMid, painted01);
+                        if (glint > 0.02f)
+                            midCol = Color.Lerp(midCol, new Color(255, 224, 152), glint * 0.65f);
+                        Color hotCore = Color.Lerp(Color.White, Color.Lerp(secondary, Color.White, MathHelper.SmoothStep(0.18f, 1.0f, approach + 0.45f * planePeak + 0.65f * waveBoost + 0.60f * glint)), painted01);
 
-                        sb.Draw(ribbon, prevSc, null, Emission(primary, (0.36f + 0.36f * planePeak) * aDraw),
+                        sb.Draw(ribbon, prevSc, null, Emission(segPrimary, (0.34f + 0.36f * planePeak) * aDraw),
                             rot, ribOrig, new Vector2(drawLen / ribbon.Width, auraW / ribbon.Height), SpriteEffects.None, 0f);
                         sb.Draw(ribbon, prevSc, null, Emission(midCol, (0.74f + 0.26f * planePeak) * aDraw),
                             rot, ribOrig, new Vector2(drawLen / ribbon.Width, coreW / ribbon.Height), SpriteEffects.None, 0f);
-                        sb.Draw(ribbon, prevSc, null, Emission(hotCore, (0.72f + 0.28f * planePeak) * aDraw),
+                        sb.Draw(ribbon, prevSc, null, Emission(hotCore, (0.74f + 0.26f * planePeak) * aDraw),
                             rot, ribOrig, new Vector2(drawLen / ribbon.Width, (coreW * (0.28f + 0.24f * planePeak)) / ribbon.Height), SpriteEffects.None, 0f);
 
-                        // Перспективное 2.5D-кольцо-муфта в центре нити (усиливает чтение 3D-наклона!)
-                        if (allowCollar && s == collarSeg && zMid <= 2.55f && zMid >= 0.44f)
+                        if (allowCollar && s == collarSeg && zMid <= 2.55f && zMid >= 0.44f && painted01 > 0.45f)
                         {
                             float ringDiam = coreW * 2.20f;
                             Vector2 scale25D = new((ringDiam * 0.30f) / shock.Width, ringDiam / shock.Height);
-                            sb.Draw(shock, 0.5f * (prevSc + curSc), null, Emission(accent, 0.64f * aDraw),
+                            sb.Draw(shock, 0.5f * (prevSc + curSc), null, Emission(accent, 0.64f * aDraw * painted01),
                                 rot, shockOrig, scale25D, SpriteEffects.None, 0f);
                         }
                     }
@@ -1007,24 +1324,70 @@ public static partial class EffectDrawing
             prevSc = curSc;
         }
 
-        // БЕГУЩИЕ CROSS-FLARE ВСПЫШКИ ПО ЛИНИЯМ ПРИ ПРИБЛИЖЕНИИ К ЭКРАНУ (zMin <= 2.35)!
-        // Чем ближе нить к экрану, тем ярче и быстрее по ней несутся острые 4-лучевые звёздные вспышки!
-        float edgeNearestZ = Math.Min(zA, zB);
-        if (edgeNearestZ <= 2.35f)
+        // === ЗВЕЗДА-КРАСИЛЬЩИК: мчится вдоль белой нити и оставляет позади себя насыщенный цвет! ===
+        if (activelyPainting)
         {
-            int flareCount = edgeNearestZ <= 1.55f ? 2 : 1;
-            float runSpeed = 1.28f + 0.36f * Math.Clamp((2.35f - edgeNearestZ) / 1.35f, 0f, 1f);
+            float pOrigU = paintFromB ? (1f - paintU) : paintU;
+            float pZ = MathHelper.Lerp(origZA, origZB, pOrigU);
+            bool inThisPass = isBackgroundPass ? (pZ >= Phase2BgFgSplitZ) : (pZ < Phase2BgFgSplitZ);
+            if (inThisPass && pZ > Phase2NearClipZ + 0.05f && pZ < edge.MaxSpawnZ + 0.10f)
+            {
+                Vector2 pWorld = Vector2.Lerp(edge.WorldA, edge.WorldB, pOrigU);
+                Vector2 pSc = ProjectWorldPoint3D(pWorld, pZ, canvasCenter, view, pad);
+                if (pSc.X >= -110f && pSc.X <= canvasSize.X + 110f && pSc.Y >= -110f && pSc.Y <= canvasSize.Y + 110f)
+                {
+                    float uStep = Math.Clamp(pOrigU + (paintFromB ? -0.05f : 0.05f), 0f, 1f);
+                    Vector2 pAhead = ProjectWorldPoint3D(
+                        Vector2.Lerp(edge.WorldA, edge.WorldB, uStep),
+                        MathHelper.Lerp(origZA, origZB, uStep),
+                        canvasCenter, view, pad);
+                    float moveRot = (pAhead - pSc).SafeNormalize(Vector2.UnitX).ToRotation();
+
+                    float envP = MathF.Sin(paintU * MathHelper.Pi);
+                    float pAlpha = Math.Clamp((0.42f + 0.58f * envP) * opacity, 0f, 1f);
+                    float invZP = 1f / Math.Max(0.32f, pZ);
+                    float starSz = Math.Clamp((48f + 30f * envP) * invZP, 18f, 138f);
+                    float spinP = time * 6.5f + edge.Seed;
+
+                    sb.Draw(bloom, pSc, null, Emission(primary, 0.72f * pAlpha),
+                        0f, bloomOrig, (starSz * 1.48f) / bloom.Width, SpriteEffects.None, 0f);
+                    sb.Draw(diamond, pSc, null, Emission(accent, 0.98f * pAlpha),
+                        spinP, diamOrig, new Vector2(starSz / diamond.Width, (starSz * 0.22f) / diamond.Height), SpriteEffects.None, 0f);
+                    sb.Draw(diamond, pSc, null, Emission(accent, 0.98f * pAlpha),
+                        spinP + MathHelper.PiOver2, diamOrig, new Vector2(starSz / diamond.Width, (starSz * 0.22f) / diamond.Height), SpriteEffects.None, 0f);
+
+                    DrawSharpCrossFlare(
+                        screenPos: pSc,
+                        forwardRotation: moveRot,
+                        progress: 0.14f,
+                        maxLengthPx: starSz * 1.45f,
+                        maxThicknessPx: Math.Clamp(starSz * 0.14f, 3.2f, 15f),
+                        darkColor: darkInk,
+                        glowColor: primary,
+                        coreColor: Color.White,
+                        opacity: pAlpha,
+                        crossRatio: 0.68f
+                    );
+                }
+            }
+        }
+
+        // БЕГУЩИЕ CROSS-FLARE ВСПЫШКИ ПО УЖЕ ОКРАШЕННЫМ ЛИНИЯМ ПРИ ПРИБЛИЖЕНИИ К ЭКРАНУ!
+        float edgeNearestZ = Math.Min(zA, zB);
+        float flareLimitZ = edge.IsLongitudinal ? 3.45f : 2.35f;
+        if (edgeNearestZ <= flareLimitZ && paintU >= 0.72f)
+        {
+            int flareCount = edge.IsLongitudinal ? 2 : (edgeNearestZ <= 1.55f ? 2 : 1);
+            float runSpeed = (edge.IsLongitudinal ? 1.72f : 1.28f) + 0.42f * Math.Clamp((flareLimitZ - edgeNearestZ) / 1.65f, 0f, 1f) + 0.35f * webSurgeBoost;
 
             for (int f = 0; f < flareCount; f++)
             {
                 float rawU = (time * runSpeed + edge.Seed * 0.19f + f * 0.52f) % 1f;
-                // На глубоких Z-тросах вспышки бегут от дальнего конца прямо на игрока;
-                // на плоских линиях — пара вспышек мчится навстречу друг другу вдоль ребра!
                 bool reverseDir = zSpan > 0.14f ? (zA < zB) : ((f & 1) == 1);
                 float u = reverseDir ? (1f - rawU) : rawU;
 
                 float zp = MathHelper.Lerp(zA, zB, u);
-                if (zp <= Phase2NearClipZ + 0.05f || zp > 2.38f)
+                if (zp <= Phase2NearClipZ + 0.05f || zp > flareLimitZ + 0.05f)
                     continue;
 
                 Vector2 wp = Vector2.Lerp(wA, wB, u);
@@ -1068,22 +1431,24 @@ public static partial class EffectDrawing
             }
         }
 
-        // Треск молнии строго на активных нитях, подходящих к плоскости игрока (максимум драйва при 60 FPS!)
-        if (hasBoltSpan && maxPlanePeakOnSeg > 0.18f && Vector2.DistanceSquared(boltStart, boltEnd) > 20f * 20f)
+        // Треск молнии строго на активных нитях у плоскости игрока (в Акте 3 дуотон-кульминации — ярче и с ветвлением!)
+        float boltThreshold = webSurgeBoost > 0.15f ? 0.10f : 0.18f;
+        if (hasBoltSpan && maxPlanePeakOnSeg > boltThreshold && Vector2.DistanceSquared(boltStart, boltEnd) > 20f * 20f)
         {
-            float boltOp = Math.Clamp((0.26f + 0.72f * maxPlanePeakOnSeg) * opacity, 0f, 1f);
+            float surgeAmp = Math.Clamp(webSurgeBoost, 0f, 1f);
+            float boltOp = Math.Clamp((0.28f + 0.72f * maxPlanePeakOnSeg + 0.22f * surgeAmp) * opacity, 0f, 1f);
             DrawUltraHDLightning(
                 sb: sb,
                 startScreenPos: boltStart,
                 endScreenPos: boltEnd,
-                seed: MathF.Floor(time * 24f) * 2.9f + edge.Seed * 7.3f,
-                thicknessPx: 1.5f + 2.0f * maxPlanePeakOnSeg,
-                maxDisplacementPx: 8f + 14f * maxPlanePeakOnSeg,
+                seed: MathF.Floor(time * (24f + 10f * surgeAmp)) * 2.9f + edge.Seed * 7.3f,
+                thicknessPx: 1.5f + (2.0f + 1.2f * surgeAmp) * maxPlanePeakOnSeg,
+                maxDisplacementPx: 8f + (14f + 10f * surgeAmp) * maxPlanePeakOnSeg,
                 opacity: boltOp,
                 darkShadowColor: darkInk,
-                primaryGlowColor: accent,
+                primaryGlowColor: surgeAmp > 0.2f ? Color.Lerp(accent, Color.White, 0.45f) : accent,
                 coreColor: Color.White,
-                spawnBranches: false
+                spawnBranches: surgeAmp > 0.25f && maxPlanePeakOnSeg > 0.48f && !edge.IsLongitudinal
             );
         }
 
@@ -1151,7 +1516,11 @@ public static partial class EffectDrawing
         float planeProx = Math.Clamp(1f - MathF.Abs(z - 1.0f) / 0.18f, 0f, 1f);
         float planePeak = Math.Max(planeProx * planeProx, star.PlaneFlash01);
 
-        GetConstell3DPalette(star.ColorKind, out Color primary, out Color secondary, out Color accent);
+        GetConstell3DPalette(star.ColorKind, out Color targetPrimary, out Color targetSecondary, out Color targetAccent);
+        float starPaint01 = MathHelper.SmoothStep(0f, 1f, Math.Clamp((star.SpawnDepthZ - z - 0.30f) / 0.95f, 0f, 1f));
+        Color primary = Color.Lerp(new Color(224, 236, 255), targetPrimary, starPaint01);
+        Color secondary = Color.Lerp(Color.White, targetSecondary, starPaint01);
+        Color accent = Color.Lerp(Color.White, targetAccent, starPaint01);
         float invZ = 1f / Math.Max(0.24f, z);
         float sz = Math.Clamp(54f * invZ * (1f + 0.42f * planePeak), 10f, 175f);
         float spin = spaceRollAngle + time * 1.45f + star.Seed;
@@ -1555,10 +1924,15 @@ public static partial class EffectDrawing
                 midTrail = new Color(224, 212, 255);
                 coreCol = Color.White;
                 break;
-            case 4: // Pure Radiant White (Tornado Stars ONLY!)
+            case 4: // Pure Radiant White (Background / Atmospheric Depth Stars!)
                 outerGlow = new Color(204, 224, 255);
                 midTrail = new Color(242, 248, 255);
                 coreCol = Color.White;
+                break;
+            case 5: // Blazing Combat Crimson (EXCLUSIVELY Damaging Player-Plane Stars!)
+                outerGlow = new Color(255, 14, 46);
+                midTrail = new Color(255, 68, 102);
+                coreCol = new Color(255, 228, 234);
                 break;
             default: // Warm Gargantua Solar Gold
                 outerGlow = new Color(255, 134, 34);
@@ -1595,21 +1969,22 @@ public static partial class EffectDrawing
             float speed = (0.78f + 0.34f * Hash01(b * 13.7f)) * (0.85f + 0.35f * (1f - MathF.Abs(yNorm - 0.5f) * 2f));
             float phase = (time * speed + Hash01(b * 29.1f)) % 1f;
 
-            // Полосы несутся СПРАВА НАЛЕВО, вылетая за левый край и возвращаясь справа
+            // Полосы улетают ВВЕРХ-ВЛЕВО с лёгким спиральным закрутом (восходящий белый вихрь!)
             float spanX = canvasSize.X + 760f;
             float headX = (canvasSize.X + 360f) - phase * spanX;
-            float arcLen = MathHelper.Lerp(320f, 640f, Hash01(b * 41.3f));
+            float arcLen = MathHelper.Lerp(340f, 680f, Hash01(b * 41.3f));
 
-            Color bandCol = (b % 2 == 0) ? new Color(235, 244, 255) : new Color(196, 216, 246);
+            Color bandCol = (b % 2 == 0) ? new Color(240, 246, 255) : new Color(202, 222, 248);
 
             const int segs = 10;
             Vector2 EvalArcPt(float x)
             {
                 float nx = (x / Math.Max(1f, canvasSize.X)) * 2f - 1f;
-                // Полукруглый изгиб стенки смерча вокруг игрока!
-                float archOffset = (nx * nx - 0.35f) * 78f * (yNorm < 0.5f ? -1f : 1f);
-                float wave = MathF.Sin(x * 0.0045f + time * 4.5f + b * 1.7f) * 14f;
-                return new Vector2(x, baseY + archOffset + wave);
+                // Восходящий наклон вверх-влево + плавный спиральный закрут вихря!
+                float liftUp = (x - canvasSize.X * 0.5f) * 0.36f;
+                float curlOffset = (nx * nx - 0.35f) * 84f * (yNorm < 0.5f ? -1f : 1f);
+                float wave = MathF.Sin(x * 0.0052f + time * 5.2f + b * 1.7f) * 18f;
+                return new Vector2(x, baseY + liftUp + curlOffset + wave);
             }
 
             Vector2 prev = EvalArcPt(headX);
@@ -1659,7 +2034,8 @@ public static partial class EffectDrawing
         Vector2 diamOrig = diamond.Size() * 0.5f;
         Vector2 bloomOrig = bloom.Size() * 0.5f;
 
-        Color silverMist = new(206, 228, 255);
+        Color crimsonCue = new(255, 28, 68);
+        Color crimsonCore = new(255, 198, 212);
 
         for (int i = 0; i < stars.Length; i++)
         {
@@ -1674,21 +2050,21 @@ public static partial class EffectDrawing
 
             float pulse = 0.82f + 0.18f * MathF.Sin(time * 16f + st.Seed);
 
-            float lineLen = canvasSize.X * MathHelper.Lerp(0.42f, 0.88f, cue);
+            float lineLen = canvasSize.X * MathHelper.Lerp(0.36f, 0.78f, cue);
             Vector2 rightEdge = new(canvasSize.X - 18f, yCanvas);
-            sb.Draw(ribbon, rightEdge, null, Emission(silverMist, 0.14f * cue * pulse),
+            sb.Draw(ribbon, rightEdge, null, Emission(crimsonCue, 0.18f * cue * pulse),
                 MathHelper.Pi, ribOrig, new Vector2(lineLen / ribbon.Width, (12f * cue) / ribbon.Height), SpriteEffects.None, 0f);
-            sb.Draw(ribbon, rightEdge, null, Emission(Color.White, 0.36f * cue * pulse),
-                MathHelper.Pi, ribOrig, new Vector2((lineLen * 0.85f) / ribbon.Width, (2.2f + 1.2f * cue) / ribbon.Height), SpriteEffects.None, 0f);
+            sb.Draw(ribbon, rightEdge, null, Emission(crimsonCore, 0.42f * cue * pulse),
+                MathHelper.Pi, ribOrig, new Vector2((lineLen * 0.82f) / ribbon.Width, (2.2f + 1.2f * cue) / ribbon.Height), SpriteEffects.None, 0f);
 
             Vector2 markerPos = new(canvasSize.X - 42f, yCanvas);
-            float starSz = MathHelper.Lerp(20f, 40f, cue) * pulse;
-            sb.Draw(bloom, markerPos, null, Emission(silverMist, 0.36f * cue),
+            float starSz = MathHelper.Lerp(22f, 42f, cue) * pulse;
+            sb.Draw(bloom, markerPos, null, Emission(crimsonCue, 0.44f * cue),
                 0f, bloomOrig, (starSz * 1.45f) / bloom.Width, SpriteEffects.None, 0f);
-            sb.Draw(diamond, markerPos, null, Emission(Color.White, 0.92f * cue),
-                0f, diamOrig, new Vector2((starSz * 1.45f) / diamond.Width, (starSz * 0.16f) / diamond.Height), SpriteEffects.None, 0f);
-            sb.Draw(diamond, markerPos, null, Emission(Color.White, 0.92f * cue),
-                MathHelper.PiOver2, diamOrig, new Vector2((starSz * 0.92f) / diamond.Width, (starSz * 0.14f) / diamond.Height), SpriteEffects.None, 0f);
+            sb.Draw(diamond, markerPos, null, Emission(crimsonCue, 0.96f * cue),
+                0f, diamOrig, new Vector2((starSz * 1.45f) / diamond.Width, (starSz * 0.18f) / diamond.Height), SpriteEffects.None, 0f);
+            sb.Draw(diamond, markerPos, null, Emission(crimsonCore, 0.96f * cue),
+                MathHelper.PiOver2, diamOrig, new Vector2((starSz * 0.95f) / diamond.Width, (starSz * 0.15f) / diamond.Height), SpriteEffects.None, 0f);
 
             DrawMinaRefugeChevron(sb, markerPos - new Vector2(18f + 8f * MathF.Sin(time * 12f + st.Seed), 0f), -Vector2.UnitX, 11f, 0.78f * cue);
         }
@@ -1710,7 +2086,7 @@ public static partial class EffectDrawing
         float time)
     {
         float z = st.DepthZ;
-        if (z <= Phase2NearClipZ || z > 3.95f)
+        if (z <= Phase2NearClipZ || z > 4.65f)
             return;
 
         float aBase = Math.Clamp(st.Alpha * opacity, 0f, 1f);
@@ -1822,6 +2198,12 @@ public static partial class EffectDrawing
         // 2. Крупная острая 8-лучевая звезда-голова (БЕЗ КРУГА / КОЛЬЦА В ЦЕНТРЕ!)
         float pulse = 0.88f + 0.12f * MathF.Sin(time * 15f + st.Seed);
         float diagRot = time * 1.35f + st.Seed;
+        if (st.ColorKind == 5)
+        {
+            // Контрастная тёмная инк-подложка под БОЕВОЙ красной звездой — читается даже поверх белой бури!
+            sb.Draw(bloom, headSc, null, Surface(new Color(14, 0, 12), 0.62f * aStar),
+                0f, bloomOrig, (sz * 1.55f) / bloom.Width, SpriteEffects.None, 0f);
+        }
 
         // Мягкое воздушное свечение вокруг (никакого жёсткого кольца!)
         sb.Draw(bloom, headSc, null, Emission(outerGlow, (0.34f + 0.14f * planeProximity) * aStar * pulse),
@@ -1851,4 +2233,1150 @@ public static partial class EffectDrawing
         sb.Draw(diamond, headSc, null, Emission(Color.White, 1.0f * aStar),
             0f, diamOrig, new Vector2((sz * 0.48f) / diamond.Width, (sz * 0.22f) / diamond.Height), SpriteEffects.None, 0f);
     }
+
+    // =========================================================================
+    // PHASE 2 DUEL CHOREOGRAPHY RENDERING (v53):
+    //   1) Ballistic 3D Crimson Cross diving through depth -> Blinding WHITE flash!
+    //   2) Gargantua Rift Cuts (anchored straight out of the black hole!)
+    //   3) Diegetic Rhythm Break Sigils (4 rotating diamond slots around Mina!)
+    // =========================================================================
+
+    private static void DrawPhase2AmbushVanishPop(
+        SpriteBatch sb,
+        Vector2 vanishWorld,
+        float flash01,
+        Vector2 canvasSize,
+        Matrix view,
+        Vector2 pad,
+        float opacity)
+    {
+        float f = Math.Clamp(flash01, 0f, 1f);
+        Vector2 sc = Vector2.Transform(vanishWorld - Main.screenPosition, view) + pad;
+        if (sc.X < -220f || sc.X > canvasSize.X + 220f || sc.Y < -220f || sc.Y > canvasSize.Y + 220f)
+            return;
+
+        Texture2D bloom = SoftBloomCircle;
+        Texture2D shock = SoftShockwaveRing;
+        Texture2D diamond = SoftSharpDiamond;
+        Vector2 bloomOrig = bloom.Size() * 0.5f;
+        Vector2 shockOrig = shock.Size() * 0.5f;
+        Vector2 diamOrig = diamond.Size() * 0.5f;
+
+        Color crimson = new(255, 24, 62);
+        float a = f * opacity;
+        float collapseD = MathHelper.Lerp(26f, 128f, f);
+
+        sb.Draw(bloom, sc, null, Surface(new Color(8, 0, 12), 0.72f * a),
+            0f, bloomOrig, (collapseD * 1.15f) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(shock, sc, null, Emission(crimson, 0.88f * a),
+            (1f - f) * 2.4f, shockOrig, collapseD / shock.Width, SpriteEffects.None, 0f);
+        sb.Draw(diamond, sc, null, Emission(crimson, 0.96f * a),
+            0f, diamOrig, new Vector2((collapseD * 1.65f) / diamond.Width, (10f * f) / diamond.Height), SpriteEffects.None, 0f);
+        sb.Draw(diamond, sc, null, Emission(Color.White, 0.98f * a),
+            MathHelper.PiOver2, diamOrig, new Vector2((collapseD * 1.05f) / diamond.Width, (6f * f) / diamond.Height), SpriteEffects.None, 0f);
+    }
+
+    /// <summary>
+    /// Рисует летящий по 3D баллистической дуге красный крест Мины (с Z-перспективой 1/z):
+    /// - В глубине (z ~ 3.2 -> 1.6): сочный, острый алый звёздный крест с лёгким шлейфом
+    ///   затухающих баллистических искр-эхо вдоль 3D-параболы;
+    /// - Почти на финальном слое (WhiteFlash01 -> 1.0): ослепительно вспыхивает ЧИСТО БЕЛЫМ
+    ///   с бритвенным `DrawSharpCrossFlare` и сходящимся кольцом — чёткий сигнал «ДЭШ СЕЙЧАС!».
+    /// </summary>
+    /// <summary>
+    /// Рисует баллистическую алую звезду Мины в 3D-перспективе (1/z):
+    /// - Насыщенный алый цвет + чёрная инк-подложка (не выцветает поверх белых лазеров и Гаргантюа!);
+    /// - Агрессивный контрастный стробоскоп при подлёте (резкие скачки размера и яркости алый <-> тёмно-багровый);
+    /// - Перед финальным слоем (wf -> 1.0): ослепительная белая вспышка «ДАВАЙ ДЭШ!».
+    /// </summary>
+    private static void DrawPhase2BallisticZCross(
+        SpriteBatch sb,
+        in AbyssZAmbushSnapshot ambush,
+        ReadOnlySpan<Vector3> ballisticTrail,
+        Vector2 vpCenter,
+        Vector2 vpSize,
+        Matrix view,
+        Vector2 pad,
+        float opacity,
+        float time)
+    {
+        float z = Math.Max(0.45f, ambush.DepthZ);
+        Vector2 sc = ProjectWorldPoint3D(ambush.CrossWorld, z, vpCenter, view, pad);
+        if (sc.X < -380f || sc.X > vpSize.X + 380f || sc.Y < -380f || sc.Y > vpSize.Y + 380f)
+            return;
+
+        Texture2D bloom = SoftBloomCircle;
+        Texture2D diamond = SoftSharpDiamond;
+        Texture2D shock = SoftShockwaveRing;
+        Texture2D ribbon = SoftBeamRibbon;
+        Vector2 bloomOrig = bloom.Size() * 0.5f;
+        Vector2 diamOrig = diamond.Size() * 0.5f;
+        Vector2 shockOrig = shock.Size() * 0.5f;
+        Vector2 ribOrig = new(0f, ribbon.Height * 0.5f);
+
+        float wf = Math.Clamp(ambush.WhiteFlash01, 0f, 1f);
+        float sf = Math.Clamp(ambush.SpawnFlash01, 0f, 1f);
+        float invZ = 1f / z;
+        float approach01 = Math.Clamp((4.65f - z) / 3.65f, 0f, 1f);
+
+        // Полная читаемая яркость уже из самой глубины!
+        float depthPresence = MathHelper.SmoothStep(0.62f, 1.0f, Math.Clamp((4.95f - z) / 1.80f, 0f, 1f));
+        float a = Math.Clamp(Math.Max(depthPresence, sf) * opacity, 0f, 1f);
+
+        // СИЛЬНОЕ АЛОЕ МЕЛЬКАНИЕ (СТРОБОСКОП) ПРИ ПОДЛЁТЕ:
+        // частота ускоряется с 26 до 68 рад/с, резкая контрастная волна [0..1] между тёмно-багровым и ослепительно-алым!
+        float strobeFreq = MathHelper.Lerp(26f, 68f, approach01);
+        float strobeRaw = MathF.Sin(time * strobeFreq);
+        float strobe01 = strobeRaw >= 0f ? 1f : 0f;
+        float strobeSmooth = 0.5f + 0.5f * MathF.Tanh(strobeRaw * 3.2f);
+        float strobeStrength = MathHelper.Lerp(0.35f, 1.0f, approach01);
+
+        Color darkInk = new(10, 0, 12);
+        Color deepScarlet = new(215, 6, 36);
+        Color blazingCrimson = new(255, 16, 52);
+        Color hotScarletCore = new(255, 118, 142);
+
+        // Во время всего полёта (и начальной вспышки!) — НАСЫЩЕННО АЛАЯ; белой становится ТОЛЬКО на финальной вспышке wf!
+        Color baseCrimson = Color.Lerp(deepScarlet, blazingCrimson, strobeSmooth);
+        Color mainCol = Color.Lerp(baseCrimson, Color.White, wf);
+        Color glowCol = Color.Lerp(new Color(255, 12, 46), new Color(235, 248, 255), wf);
+        Color coreCol = Color.Lerp(Color.Lerp(blazingCrimson, hotScarletCore, strobeSmooth), Color.White, wf);
+
+        // 1. Контрастный алый 3D баллистический шлейф за звездой (с тёмной подложкой, чтобы был виден на белом!)
+        if (ballisticTrail.Length >= 2)
+        {
+            Vector2 prevSc = sc;
+            for (int k = 1; k < ballisticTrail.Length; k++)
+            {
+                Vector3 tp = ballisticTrail[k];
+                if (tp.Z <= 0.25f) break;
+
+                Vector2 curSc = ProjectWorldPoint3D(new Vector2(tp.X, tp.Y), tp.Z, vpCenter, view, pad);
+                Vector2 seg = curSc - prevSc;
+                float segLen = seg.Length();
+                float frac = k / (float)ballisticTrail.Length;
+                float invF = 1f - frac;
+                float tInvZ = 1f / Math.Max(0.45f, tp.Z);
+
+                if (segLen > 1f && segLen < 480f)
+                {
+                    float segRot = seg.ToRotation();
+                    float wLine = Math.Clamp(15f * tInvZ * invF, 2.8f, 24f);
+                    float aSeg = invF * invF * 0.72f * a;
+
+                    // Чёрно-багровая подложка под шлейфом (режет белые лазеры!)
+                    sb.Draw(ribbon, prevSc, null, Surface(darkInk, aSeg * 0.65f),
+                        segRot, ribOrig, new Vector2((segLen + 4f) / ribbon.Width, (wLine * 2.8f) / ribbon.Height), SpriteEffects.None, 0f);
+                    sb.Draw(ribbon, prevSc, null, Emission(mainCol, aSeg),
+                        segRot, ribOrig, new Vector2((segLen + 3f) / ribbon.Width, (wLine * 2.1f) / ribbon.Height), SpriteEffects.None, 0f);
+                    sb.Draw(ribbon, prevSc, null, Emission(coreCol, aSeg * 0.85f),
+                        segRot, ribOrig, new Vector2((segLen + 2f) / ribbon.Width, (wLine * 0.58f) / ribbon.Height), SpriteEffects.None, 0f);
+                }
+
+                if ((k & 1) == 1)
+                {
+                    float echoSz = Math.Clamp(42f * tInvZ * invF, 8f, 56f);
+                    float echoA = invF * invF * 0.58f * a;
+                    sb.Draw(diamond, curSc, null, Emission(mainCol, echoA),
+                        ambush.CrossSpinAngle, diamOrig, new Vector2(echoSz / diamond.Width, (echoSz * 0.16f) / diamond.Height), SpriteEffects.None, 0f);
+                    sb.Draw(diamond, curSc, null, Emission(mainCol, echoA),
+                        ambush.CrossSpinAngle + MathHelper.PiOver2, diamOrig, new Vector2(echoSz / diamond.Width, (echoSz * 0.16f) / diamond.Height), SpriteEffects.None, 0f);
+                }
+
+                prevSc = curSc;
+            }
+        }
+
+        // 2. Главная баллистическая АЛАЯ ЗВЕЗДА с резким стробоскопом и +25% ростом при приближении!
+        float strobeScale = MathHelper.Lerp(1.0f, MathHelper.Lerp(0.74f, 1.36f, strobeSmooth), strobeStrength);
+        float nearGrowth = MathF.Pow(invZ, 1.32f);
+        float crossLen = Math.Clamp(235f * nearGrowth * (1f + 0.58f * wf), 32f, 440f) * strobeScale;
+        float crossThick = Math.Clamp(30f * nearGrowth * (1f + 0.42f * wf), 4.6f, 54f) * MathHelper.Lerp(0.84f, 1.24f, strobeSmooth);
+        float rot = ambush.CrossSpinAngle;
+
+        // ЧЁРНО-БАГРОВАЯ ИНК-ПОДЛОЖКА (Surface): физически затемняет белые лазеры под звездой,
+        // поэтому алый крест остаётся предельно контрастным даже прямо на белом фоне!
+        sb.Draw(bloom, sc, null, Surface(darkInk, (0.62f + 0.24f * (1f - strobeSmooth)) * a),
+            0f, bloomOrig, (crossLen * 1.18f) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(diamond, sc, null, Surface(darkInk, 0.85f * a),
+            rot, diamOrig, new Vector2((crossLen * 1.34f) / diamond.Width, (crossThick * 1.55f) / diamond.Height), SpriteEffects.None, 0f);
+        sb.Draw(diamond, sc, null, Surface(darkInk, 0.85f * a),
+            rot + MathHelper.PiOver2, diamOrig, new Vector2((crossLen * 1.34f) / diamond.Width, (crossThick * 1.55f) / diamond.Height), SpriteEffects.None, 0f);
+
+        // Мощный алый ореол стробоскопа
+        sb.Draw(bloom, sc, null, Emission(glowCol, MathHelper.Lerp(0.42f, 0.96f, strobeSmooth) * a),
+            0f, bloomOrig, (crossLen * 1.58f) / bloom.Width, SpriteEffects.None, 0f);
+
+        // Вторичные диагональные алые лезвия
+        sb.Draw(diamond, sc, null, Emission(mainCol, 0.82f * a),
+            rot + MathHelper.PiOver4, diamOrig, new Vector2((crossLen * 0.66f) / diamond.Width, (crossThick * 0.58f) / diamond.Height), SpriteEffects.None, 0f);
+        sb.Draw(diamond, sc, null, Emission(mainCol, 0.82f * a),
+            rot - MathHelper.PiOver4, diamOrig, new Vector2((crossLen * 0.66f) / diamond.Width, (crossThick * 0.58f) / diamond.Height), SpriteEffects.None, 0f);
+
+        // Главные 4-лучевые алые лезвия
+        sb.Draw(diamond, sc, null, Emission(mainCol, 1.0f * a),
+            rot, diamOrig, new Vector2((crossLen * 1.28f) / diamond.Width, crossThick / diamond.Height), SpriteEffects.None, 0f);
+        sb.Draw(diamond, sc, null, Emission(mainCol, 1.0f * a),
+            rot + MathHelper.PiOver2, diamOrig, new Vector2((crossLen * 1.28f) / diamond.Width, crossThick / diamond.Height), SpriteEffects.None, 0f);
+
+        // Горячее мерцающее ядро
+        sb.Draw(diamond, sc, null, Emission(coreCol, (0.72f + 0.28f * strobe01) * a),
+            rot, diamOrig, new Vector2((crossLen * 0.82f) / diamond.Width, (crossThick * 0.44f) / diamond.Height), SpriteEffects.None, 0f);
+        sb.Draw(diamond, sc, null, Emission(coreCol, (0.72f + 0.28f * strobe01) * a),
+            rot + MathHelper.PiOver2, diamOrig, new Vector2((crossLen * 0.82f) / diamond.Width, (crossThick * 0.44f) / diamond.Height), SpriteEffects.None, 0f);
+
+        // На пиках алого стробоскопа при подлёте (до финальной белой вспышки) — вспыхивает острое алое кольцо!
+        if (wf < 0.25f && approach01 > 0.20f && strobe01 > 0.5f)
+        {
+            float stRing = Math.Clamp(crossLen * 0.92f, 36f, 290f);
+            sb.Draw(shock, sc, null, Emission(blazingCrimson, 0.86f * approach01 * a),
+                rot * 1.5f, shockOrig, stRing / shock.Width, SpriteEffects.None, 0f);
+        }
+
+        // 3a. ОГРОМНАЯ ЯРКО-КРАСНАЯ НАЧАЛЬНАЯ ВСПЫШКА СПАВНА (если z <= 1.05)
+        if (sf > 0.02f)
+            DrawPhase2BallisticCrimsonSpawnBurst(sb, sc, sf, rot, opacity);
+
+        // 3b. МОМЕНТ БЕЛОЙ ВСПЫШКИ ПЕРЕД ФИНАЛЬНЫМ СЛОЕМ («ДАВАЙ ДЭШ!»)
+        if (wf > 0.04f)
+        {
+            float ringD = MathHelper.Lerp(285f, 108f, wf) * nearGrowth;
+            sb.Draw(shock, sc, null, Emission(Color.White, 0.96f * wf * opacity),
+                rot * 1.6f, shockOrig, Math.Max(42f, ringD) / shock.Width, SpriteEffects.None, 0f);
+
+            DrawSharpCrossFlare(
+                screenPos: sc,
+                forwardRotation: 0f,
+                progress: 0.14f,
+                maxLengthPx: Math.Clamp(388f * nearGrowth * (0.65f + 0.55f * wf), 96f, 550f),
+                maxThicknessPx: Math.Clamp(28f * nearGrowth * wf + 5f, 6f, 38f),
+                darkColor: darkInk,
+                glowColor: new Color(218, 242, 255),
+                coreColor: Color.White,
+                opacity: wf * opacity,
+                crossRatio: 0.72f
+            );
+
+            sb.Draw(bloom, sc, null, Emission(Color.White, 0.80f * wf * opacity),
+                0f, bloomOrig, (crossLen * 0.96f) / bloom.Width, SpriteEffects.None, 0f);
+        }
+    }
+
+    /// <summary>
+    /// Огромная ярко-красная вспышка в месте появления баллистической звезды Мины:
+    /// чёрная инк-подложка + двойное алое кольцо + гигантский красный CrossFlare (до 360 px)!
+    /// </summary>
+    private static void DrawPhase2BallisticCrimsonSpawnBurst(
+        SpriteBatch sb,
+        Vector2 sc,
+        float sf,
+        float rot,
+        float opacity)
+    {
+        Texture2D bloom = SoftBloomCircle;
+        Texture2D shock = SoftShockwaveRing;
+        Texture2D diamond = SoftSharpDiamond;
+        Vector2 bloomOrig = bloom.Size() * 0.5f;
+        Vector2 shockOrig = shock.Size() * 0.5f;
+        Vector2 diamOrig = diamond.Size() * 0.5f;
+
+        Color darkInk = new(10, 0, 12);
+        Color vividRed = new(255, 14, 44);
+        Color hotRed = new(255, 88, 114);
+        float a = Math.Clamp(sf * opacity, 0f, 1f);
+
+        // Тёмный контрастный круг за вспышкой — пробивает даже сплошные белые лазеры!
+        sb.Draw(bloom, sc, null, Surface(darkInk, 0.72f * a),
+            0f, bloomOrig, (240f * sf + 70f) / bloom.Width, SpriteEffects.None, 0f);
+
+        // Массивный ярко-красный ореол
+        sb.Draw(bloom, sc, null, Emission(vividRed, 0.94f * a),
+            0f, bloomOrig, (290f * sf + 85f) / bloom.Width, SpriteEffects.None, 0f);
+
+        // Двойное расходящееся + сжимающееся алое кольцо
+        float outerRingD = MathHelper.Lerp(350f, 88f, sf);
+        float innerRingD = MathHelper.Lerp(110f, 250f, sf);
+        sb.Draw(shock, sc, null, Emission(vividRed, 0.98f * a),
+            rot * 2.2f, shockOrig, outerRingD / shock.Width, SpriteEffects.None, 0f);
+        sb.Draw(shock, sc, null, Emission(hotRed, 0.88f * a),
+            -rot * 1.8f, shockOrig, innerRingD / shock.Width, SpriteEffects.None, 0f);
+
+        // Гигантский острый ярко-красный крест-вспышка
+        DrawSharpCrossFlare(
+            screenPos: sc,
+            forwardRotation: 0f,
+            progress: 0.14f,
+            maxLengthPx: 360f * (0.48f + 0.65f * sf),
+            maxThicknessPx: 22f * sf + 4.5f,
+            darkColor: darkInk,
+            glowColor: vividRed,
+            coreColor: hotRed,
+            opacity: a,
+            crossRatio: 0.82f
+        );
+
+        // Диагональные алые спицы вспышки
+        float diagLen = 230f * (0.45f + 0.65f * sf);
+        float diagTh = 14f * sf + 3f;
+        sb.Draw(diamond, sc, null, Emission(vividRed, 0.92f * a),
+            MathHelper.PiOver4, diamOrig, new Vector2(diagLen / diamond.Width, diagTh / diamond.Height), SpriteEffects.None, 0f);
+        sb.Draw(diamond, sc, null, Emission(vividRed, 0.92f * a),
+            -MathHelper.PiOver4, diamOrig, new Vector2(diagLen / diamond.Width, diagTh / diamond.Height), SpriteEffects.None, 0f);
+    }
+
+    /// <summary>
+    /// Передний оверлей читаемости баллистической звезды (пока z > 1.05):
+    /// гарантирует, что огромная красная вспышка спавна, стробоскоп-мелькание и финальная белая вспышка
+    /// НИКОГДА не потеряются за 50 белыми лазерами коридора или ярким ореолом Гаргантюа!
+    /// </summary>
+    private static void DrawPhase2BallisticForegroundOverlay(
+        SpriteBatch sb,
+        in AbyssZAmbushSnapshot ambush,
+        Vector2 canvasCenter,
+        Vector2 canvasSize,
+        Matrix view,
+        Vector2 pad,
+        float opacity,
+        float time)
+    {
+        float z = Math.Max(1.05f, ambush.DepthZ);
+        Vector2 sc = ProjectWorldPoint3D(ambush.CrossWorld, z, canvasCenter, view, pad);
+        if (sc.X < -380f || sc.X > canvasSize.X + 380f || sc.Y < -380f || sc.Y > canvasSize.Y + 380f)
+            return;
+
+        float sf = Math.Clamp(ambush.SpawnFlash01, 0f, 1f);
+        float wf = Math.Clamp(ambush.WhiteFlash01, 0f, 1f);
+        float rot = ambush.CrossSpinAngle;
+
+        // 1. Огромная красная вспышка спавна — строго ПОВЕРХ всех белых лазеров!
+        if (sf > 0.02f)
+            DrawPhase2BallisticCrimsonSpawnBurst(sb, sc, sf, rot, opacity);
+
+        // 2. Чёткий контрастный алый стробоскоп-крест поверх белых лучей при подлёте!
+        float invZ = 1f / z;
+        float approach01 = Math.Clamp((4.65f - z) / 3.65f, 0f, 1f);
+        float strobeFreq = MathHelper.Lerp(26f, 68f, approach01);
+        float strobeRaw = MathF.Sin(time * strobeFreq);
+        float strobeSmooth = 0.5f + 0.5f * MathF.Tanh(strobeRaw * 3.2f);
+        float nearGrowth = MathF.Pow(invZ, 1.32f);
+
+        Texture2D bloom = SoftBloomCircle;
+        Texture2D diamond = SoftSharpDiamond;
+        Texture2D shock = SoftShockwaveRing;
+        Vector2 bloomOrig = bloom.Size() * 0.5f;
+        Vector2 diamOrig = diamond.Size() * 0.5f;
+        Vector2 shockOrig = shock.Size() * 0.5f;
+
+        Color darkInk = new(10, 0, 12);
+        Color vividCrimson = Color.Lerp(new Color(220, 8, 38), new Color(255, 22, 58), strobeSmooth);
+        Color activeCol = Color.Lerp(vividCrimson, Color.White, wf);
+
+        float strobeScale = MathHelper.Lerp(0.76f, 1.34f, strobeSmooth);
+        float len = Math.Clamp(225f * nearGrowth * (1f + 0.55f * wf), 34f, 410f) * strobeScale;
+        float thick = Math.Clamp(28f * nearGrowth * (1f + 0.40f * wf), 5.0f, 48f);
+        float ovAlpha = Math.Clamp((0.68f + 0.32f * approach01) * opacity, 0f, 1f);
+
+        // Тёмная инк-подложка пробивает белые лазеры, а поверх вспыхивает алый крест!
+        sb.Draw(bloom, sc, null, Surface(darkInk, 0.58f * ovAlpha),
+            0f, bloomOrig, (len * 0.92f) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(diamond, sc, null, Surface(darkInk, 0.78f * ovAlpha),
+            rot, diamOrig, new Vector2((len * 1.26f) / diamond.Width, (thick * 1.35f) / diamond.Height), SpriteEffects.None, 0f);
+        sb.Draw(diamond, sc, null, Surface(darkInk, 0.78f * ovAlpha),
+            rot + MathHelper.PiOver2, diamOrig, new Vector2((len * 1.26f) / diamond.Width, (thick * 1.35f) / diamond.Height), SpriteEffects.None, 0f);
+
+        sb.Draw(diamond, sc, null, Emission(activeCol, 0.96f * ovAlpha),
+            rot, diamOrig, new Vector2((len * 1.18f) / diamond.Width, (thick * 0.92f) / diamond.Height), SpriteEffects.None, 0f);
+        sb.Draw(diamond, sc, null, Emission(activeCol, 0.96f * ovAlpha),
+            rot + MathHelper.PiOver2, diamOrig, new Vector2((len * 1.18f) / diamond.Width, (thick * 0.92f) / diamond.Height), SpriteEffects.None, 0f);
+
+        if (wf < 0.25f && strobeRaw > 0.15f)
+        {
+            float ringD = Math.Clamp(len * 0.94f, 42f, 290f);
+            sb.Draw(shock, sc, null, Emission(new Color(255, 18, 52), (0.55f + 0.40f * approach01) * ovAlpha),
+                rot * 1.6f, shockOrig, ringD / shock.Width, SpriteEffects.None, 0f);
+        }
+
+        // Если уже пошла предфинальная белая вспышка (пока z ~ 1.5 -> 1.05), показываем её тоже поверх лазеров!
+        if (wf > 0.04f)
+        {
+            DrawSharpCrossFlare(
+                screenPos: sc,
+                forwardRotation: 0f,
+                progress: 0.14f,
+                maxLengthPx: Math.Clamp(388f * nearGrowth * (0.65f + 0.55f * wf), 96f, 550f),
+                maxThicknessPx: Math.Clamp(28f * nearGrowth * wf + 5f, 6f, 38f),
+                darkColor: darkInk,
+                glowColor: new Color(218, 242, 255),
+                coreColor: Color.White,
+                opacity: wf * opacity,
+                crossRatio: 0.72f
+            );
+        }
+    }
+
+
+    /// <summary>
+    /// Чёткий, мгновенно читаемый телеграф 2-го Cross-выпада (Stage 4) БЕЗ трейла по экрану:
+    /// - На самой Мине вспыхивает сжимающийся X-крест (45°/-45°) с чёрной инк-подложкой и кольцом;
+    /// - Возле игрока появляется компактный направленный шеврон, указывающий сторону захода Мины;
+    /// - За ~0.22 с до рывка X-крест и шеврон резко вспыхивают ослепительно-БЕЛЫМ (сигнал «ДЭШ СЕЙЧАС!»).
+    /// </summary>
+    private static void DrawPhase2CrossTelegraphStar(
+        SpriteBatch sb,
+        in AbyssZAmbushSnapshot ambush,
+        Vector2 canvasSize,
+        Matrix view,
+        Vector2 pad,
+        float opacity,
+        float time)
+    {
+        float c = Math.Clamp(ambush.CrossCharge01, 0f, 1f);
+        float wf = Math.Clamp(ambush.WhiteFlash01, 0f, 1f);
+        float a = Math.Clamp((0.58f + 0.42f * c) * opacity, 0f, 1f);
+        if (a <= 0.02f)
+            return;
+
+        Texture2D bloom = SoftBloomCircle;
+        Texture2D diamond = SoftSharpDiamond;
+        Texture2D shock = SoftShockwaveRing;
+        Vector2 bloomOrig = bloom.Size() * 0.5f;
+        Vector2 diamOrig = diamond.Size() * 0.5f;
+        Vector2 shockOrig = shock.Size() * 0.5f;
+
+        Color darkInk = new(10, 0, 12);
+        Color vividCrimson = new(255, 18, 52);
+        Color hotCore = new(255, 164, 182);
+
+        float strobeRaw = MathF.Sin(time * MathHelper.Lerp(32f, 64f, c));
+        float strobeSmooth = 0.5f + 0.5f * MathF.Tanh(strobeRaw * 3.0f);
+
+        Color mainCol = Color.Lerp(Color.Lerp(new Color(220, 8, 38), vividCrimson, strobeSmooth), Color.White, wf);
+        Color coreCol = Color.Lerp(hotCore, Color.White, 0.35f + 0.65f * wf);
+
+        // 1. Сжимающийся X-крест прямо на Мине (ambush.CrossWorld = NPC.Center)
+        Vector2 sc = Vector2.Transform(ambush.CrossWorld - Main.screenPosition, view) + pad;
+        if (sc.X >= -340f && sc.X <= canvasSize.X + 340f && sc.Y >= -340f && sc.Y <= canvasSize.Y + 340f)
+        {
+            float ringD = MathHelper.Lerp(235f, 64f, MathF.Pow(c, 1.15f));
+            float xLen = MathHelper.Lerp(155f, 235f, c) * (0.88f + 0.24f * strobeSmooth) * (1f + 0.38f * wf);
+            float xThick = MathHelper.Lerp(18f, 28f, c) * (1f + 0.28f * wf);
+            float baseTilt = MathHelper.PiOver4 + ambush.CrossSpinAngle;
+
+            // Тёмная инк-подложка — X-крест отлично виден поверх белых лазеров и вихря!
+            sb.Draw(bloom, sc, null, Surface(darkInk, 0.66f * a),
+                0f, bloomOrig, (xLen * 1.05f) / bloom.Width, SpriteEffects.None, 0f);
+            sb.Draw(diamond, sc, null, Surface(darkInk, 0.84f * a),
+                baseTilt, diamOrig, new Vector2((xLen * 1.28f) / diamond.Width, (xThick * 1.48f) / diamond.Height), SpriteEffects.None, 0f);
+            sb.Draw(diamond, sc, null, Surface(darkInk, 0.84f * a),
+                baseTilt + MathHelper.PiOver2, diamOrig, new Vector2((xLen * 1.28f) / diamond.Width, (xThick * 1.48f) / diamond.Height), SpriteEffects.None, 0f);
+
+            // Ореол + сжимающееся кольцо тайминга
+            sb.Draw(bloom, sc, null, Emission(mainCol, (0.58f + 0.36f * wf) * a),
+                0f, bloomOrig, (xLen * 1.38f) / bloom.Width, SpriteEffects.None, 0f);
+            sb.Draw(shock, sc, null, Emission(mainCol, 0.94f * a),
+                time * 4.5f, shockOrig, ringD / shock.Width, SpriteEffects.None, 0f);
+
+            // Острые X-лезвия креста
+            sb.Draw(diamond, sc, null, Emission(mainCol, 1.0f * a),
+                baseTilt, diamOrig, new Vector2((xLen * 1.20f) / diamond.Width, xThick / diamond.Height), SpriteEffects.None, 0f);
+            sb.Draw(diamond, sc, null, Emission(mainCol, 1.0f * a),
+                baseTilt + MathHelper.PiOver2, diamOrig, new Vector2((xLen * 1.20f) / diamond.Width, xThick / diamond.Height), SpriteEffects.None, 0f);
+
+            // Горячее ядро внутри X-креста
+            sb.Draw(diamond, sc, null, Emission(coreCol, 1.0f * a),
+                baseTilt, diamOrig, new Vector2((xLen * 0.78f) / diamond.Width, (xThick * 0.42f) / diamond.Height), SpriteEffects.None, 0f);
+            sb.Draw(diamond, sc, null, Emission(coreCol, 1.0f * a),
+                baseTilt + MathHelper.PiOver2, diamOrig, new Vector2((xLen * 0.78f) / diamond.Width, (xThick * 0.42f) / diamond.Height), SpriteEffects.None, 0f);
+
+            // На финальной белой вспышке (wf > 0.04): резкий бритвенный белый CrossFlare прямо на Мине!
+            if (wf > 0.04f)
+            {
+                DrawSharpCrossFlare(
+                    screenPos: sc,
+                    forwardRotation: MathHelper.PiOver4,
+                    progress: 0.14f,
+                    maxLengthPx: 340f * (0.68f + 0.45f * wf),
+                    maxThicknessPx: 22f * wf + 5f,
+                    darkColor: darkInk,
+                    glowColor: new Color(218, 242, 255),
+                    coreColor: Color.White,
+                    opacity: wf * opacity,
+                    crossRatio: 0.92f
+                );
+            }
+        }
+
+        // 2. Компактный направленный маркер-шеврон вокруг игрока (показывает сторону, откуда летит Cross, БЕЗ линии!)
+        if (Main.LocalPlayer is { active: true, dead: false } lp)
+        {
+            Vector2 pSc = Vector2.Transform(lp.Center - Main.screenPosition, view) + pad;
+            Vector2 fromPlayerToMina = (ambush.CrossWorld - lp.Center).SafeNormalize((-ambush.CrossAimAngle.ToRotationVector2()));
+            float markerDist = MathHelper.Lerp(104f, 74f, c);
+            Vector2 mPos = pSc + fromPlayerToMina * markerDist;
+            float mRot = fromPlayerToMina.ToRotation();
+            float mScale = MathHelper.Lerp(1.0f, 1.42f, wf) * (0.90f + 0.16f * strobeSmooth);
+
+            // Инк-подложка под маркером
+            sb.Draw(bloom, mPos, null, Surface(darkInk, 0.56f * a),
+                0f, bloomOrig, (46f * mScale) / bloom.Width, SpriteEffects.None, 0f);
+            // Маленький острый X-сигнал + стрелка направления удара внутрь к игроку
+            sb.Draw(diamond, mPos, null, Emission(mainCol, 0.95f * a),
+                mRot + MathHelper.PiOver4, diamOrig, new Vector2((34f * mScale) / diamond.Width, (6.5f * mScale) / diamond.Height), SpriteEffects.None, 0f);
+            sb.Draw(diamond, mPos, null, Emission(mainCol, 0.95f * a),
+                mRot - MathHelper.PiOver4, diamOrig, new Vector2((34f * mScale) / diamond.Width, (6.5f * mScale) / diamond.Height), SpriteEffects.None, 0f);
+            DrawMinaRefugeChevron(sb, mPos - fromPlayerToMina * 16f, -fromPlayerToMina, 11f * mScale, (0.76f + 0.24f * wf) * a);
+        }
+    }
+
+    private static void DrawPhase2RhythmSigils(
+        SpriteBatch sb,
+        in AbyssRhythmBreakSnapshot rhythm,
+        Vector2 canvasSize,
+        Matrix view,
+        Vector2 pad,
+        float opacity,
+        float time)
+    {
+        if (rhythm.Charges <= 0 && rhythm.Stagger01 <= 0.01f && rhythm.Pulse01 <= 0.01f)
+            return;
+
+        Vector2 bossSc = Vector2.Transform(rhythm.BossWorld - Main.screenPosition, view) + pad;
+        if (bossSc.X < -240f || bossSc.X > canvasSize.X + 240f || bossSc.Y < -240f || bossSc.Y > canvasSize.Y + 240f)
+            return;
+
+        Texture2D bloom = SoftBloomCircle;
+        Texture2D shock = SoftShockwaveRing;
+        Texture2D diamond = SoftSharpDiamond;
+        Vector2 bloomOrig = bloom.Size() * 0.5f;
+        Vector2 shockOrig = shock.Size() * 0.5f;
+        Vector2 diamOrig = diamond.Size() * 0.5f;
+
+        Color crimson = new(255, 28, 72);
+        Color gold = new(255, 214, 118);
+        Color cyan = new(96, 232, 255);
+
+        if (rhythm.Stagger01 > 0.01f)
+        {
+            float st = Math.Clamp(rhythm.Stagger01, 0f, 1f);
+            float breath = 0.90f + 0.10f * MathF.Sin(time * 16f);
+            float rDiam = 152f * breath;
+            float a = Math.Clamp(st * 1.4f * opacity, 0f, 1f);
+
+            sb.Draw(bloom, bossSc, null, Emission(gold, 0.34f * a),
+                0f, bloomOrig, (rDiam * 1.45f) / bloom.Width, SpriteEffects.None, 0f);
+            sb.Draw(shock, bossSc, null, Emission(gold, 0.90f * a),
+                time * 2.2f, shockOrig, rDiam / shock.Width, SpriteEffects.None, 0f);
+            sb.Draw(shock, bossSc, null, Emission(cyan, 0.65f * a),
+                -time * 3.4f, shockOrig, (rDiam * 0.78f) / shock.Width, SpriteEffects.None, 0f);
+
+            for (int k = 0; k < 4; k++)
+            {
+                float ang = k * MathHelper.PiOver2 + MathHelper.PiOver4 + time * 1.1f;
+                Vector2 shardPos = bossSc + ang.ToRotationVector2() * (rDiam * 0.60f);
+                sb.Draw(diamond, shardPos, null, Emission(Color.White, 0.92f * a),
+                    ang, diamOrig, new Vector2(34f / diamond.Width, 6.5f / diamond.Height), SpriteEffects.None, 0f);
+            }
+            return;
+        }
+
+        int maxC = Math.Max(1, rhythm.MaxCharges);
+        float fillFrac = Math.Clamp(rhythm.Charges / (float)maxC, 0f, 1f);
+        float orbitR = MathHelper.Lerp(68f, 82f, fillFrac) + 12f * rhythm.Pulse01;
+        float spinSpeed = MathHelper.Lerp(1.6f, 4.4f, fillFrac);
+
+        for (int i = 0; i < maxC; i++)
+        {
+            float ang = i * (MathHelper.TwoPi / maxC) + time * spinSpeed;
+            Vector2 pos = bossSc + ang.ToRotationVector2() * orbitR;
+            bool lit = i < rhythm.Charges;
+
+            if (lit)
+            {
+                Color c = Color.Lerp(crimson, gold, (i + 1) / (float)maxC);
+                float sz = 22f + 10f * fillFrac + 14f * rhythm.Pulse01;
+                sb.Draw(bloom, pos, null, Emission(c, 0.48f * opacity),
+                    0f, bloomOrig, (sz * 1.65f) / bloom.Width, SpriteEffects.None, 0f);
+                sb.Draw(diamond, pos, null, Emission(c, 0.96f * opacity),
+                    ang + MathHelper.PiOver4, diamOrig, new Vector2(sz / diamond.Width, (sz * 0.46f) / diamond.Height), SpriteEffects.None, 0f);
+                sb.Draw(diamond, pos, null, Emission(Color.White, 0.98f * opacity),
+                    ang, diamOrig, new Vector2((sz * 0.85f) / diamond.Width, (sz * 0.16f) / diamond.Height), SpriteEffects.None, 0f);
+            }
+            else
+            {
+                sb.Draw(diamond, pos, null, Emission(new Color(180, 140, 175), 0.22f * opacity),
+                    ang + MathHelper.PiOver4, diamOrig, new Vector2(12f / diamond.Width, 5.5f / diamond.Height), SpriteEffects.None, 0f);
+            }
+        }
+
+        if (rhythm.Charges >= 2 && rhythm.Pulse01 > 0.02f)
+        {
+            float ringR = MathHelper.Lerp(112f, 165f, 1f - rhythm.Pulse01);
+            sb.Draw(shock, bossSc, null, Emission(rhythm.Charges >= 3 ? gold : cyan, 0.85f * rhythm.Pulse01 * opacity),
+                0f, shockOrig, ringR / shock.Width, SpriteEffects.None, 0f);
+        }
+    }
+
+    // =========================================================================
+    // NEW ATTACK RENDERING: HYPERSPEED Z-LASER CORRIDOR TUNNEL (60 FPS BATCHED!)
+    // + MINA FLYING COSMIC STAR FORM DURING 3D WEB
+    // =========================================================================
+
+    /// <summary>
+    /// Ультра-быстрый рендер одной пары параллельных лазеров скоростного коридора (прямоугольный туннель по Z):
+    /// без переключений шейдеров внутри цикла -> стабильные 60 FPS даже при 50+ слоях (100+ лазеров) одновременно!
+    /// </summary>
+    private static void DrawPhase2CorridorLaserPair(
+        SpriteBatch sb,
+        in AbyssCorridorLayerSnapshot layer,
+        Vector2 canvasCenter,
+        Vector2 canvasSize,
+        Matrix view,
+        Vector2 pad,
+        float opacity,
+        float time)
+    {
+        float z = layer.DepthZ;
+        if (z <= 0.18f || z >= layer.SpawnDepthZ + 0.05f)
+            return;
+
+        float spawnFade = MathHelper.SmoothStep(0f, 1f, Math.Clamp((layer.SpawnDepthZ - z) / 0.78f, 0f, 1f));
+        float passOutFade = z < 0.86f
+            ? MathHelper.SmoothStep(0f, 1f, Math.Clamp((z - 0.20f) / 0.62f, 0f, 1f))
+            : 1f;
+        float approach = MathHelper.SmoothStep(0.24f, 1.0f, Math.Clamp(1.35f / Math.Max(0.74f, z), 0f, 1f));
+        float alpha = spawnFade * passOutFade * approach * opacity;
+        if (alpha <= 0.015f)
+            return;
+
+        float planeProx = Math.Clamp(1f - MathF.Abs(z - 1.0f) / 0.18f, 0f, 1f);
+        float planePeak = Math.Max(planeProx * planeProx, layer.PlaneFlash01);
+
+        Vector2 dir = layer.AngleRad.ToRotationVector2();
+        Vector2 perp = new(-dir.Y, dir.X);
+
+        Vector2 wLeft = layer.CenterWorld - perp * layer.HalfGapPx;
+        Vector2 wRight = layer.CenterWorld + perp * layer.HalfGapPx;
+        Vector2 pLeft = ProjectWorldPoint3D(wLeft, z, canvasCenter, view, pad);
+        Vector2 pRight = ProjectWorldPoint3D(wRight, z, canvasCenter, view, pad);
+
+        float invZ = 1f / Math.Max(0.24f, z);
+        float coreW = Math.Clamp(22f * invZ * (1f + 0.44f * planePeak), 2.4f, 64f);
+        float auraW = coreW * MathHelper.Lerp(2.45f, 3.35f, planePeak);
+        float halfSpan = MathF.Sqrt(canvasSize.X * canvasSize.X + canvasSize.Y * canvasSize.Y) * 0.88f;
+        float beamLen = halfSpan * 2f;
+        float rot = layer.AngleRad;
+
+        // ЧИСТО БЕЛЫЕ СКОРОСТНЫЕ ЛАЗЕРЫ КОРИДОРА!
+        Color primary, secondary, hotCore;
+        if (layer.ColorKind == 2)
+        {
+            // Ведущий слой 90°-разворота: ослепительный кристально-белый с чуть более плотным свечением
+            primary = new Color(214, 232, 255);
+            secondary = Color.White;
+            hotCore = Color.White;
+        }
+        else if (layer.ColorKind == 1)
+        {
+            // Ведущий слой смены угла/поворота: яркий чисто-белый с серебристым ореолом
+            primary = new Color(198, 220, 248);
+            secondary = new Color(246, 250, 255);
+            hotCore = Color.White;
+        }
+        else
+        {
+            // Основной поток скоростных чисто белых лазеров туннеля
+            primary = new Color(176, 202, 236);
+            secondary = new Color(236, 244, 255);
+            hotCore = Color.White;
+        }
+
+        Texture2D ribbon = SoftBeamRibbon;
+        Texture2D diamond = SoftSharpDiamond;
+        Texture2D bloom = SoftBloomCircle;
+        Vector2 ribOrig = new(0f, ribbon.Height * 0.5f);
+        Vector2 diamOrig = diamond.Size() * 0.5f;
+        Vector2 bloomOrig = bloom.Size() * 0.5f;
+
+        float shimmer = 0.88f + 0.12f * MathF.Sin(time * 22f + layer.Seed);
+        float aDraw = Math.Clamp(alpha * shimmer, 0f, 1f);
+
+        // Огромная плотность созвездий, глифов и скоростных звёзд СТРОГО ЗА ПРЕДЕЛАМИ центрального коридора —
+        // летят с ТОЧНО ТАКОЙ ЖЕ гиперскоростью по Z и вращаются в такт с белыми лазерами!
+        DrawPhase2CorridorFlankSpace(sb, in layer, dir, perp, canvasCenter, canvasSize, view, pad, alpha, time);
+
+        for (int side = 0; side < 2; side++)
+        {
+            Vector2 pt = side == 0 ? pLeft : pRight;
+            Vector2 start = pt - dir * halfSpan;
+
+            sb.Draw(ribbon, start, null, Emission(primary, (0.34f + 0.36f * planePeak) * aDraw),
+                rot, ribOrig, new Vector2(beamLen / ribbon.Width, auraW / ribbon.Height), SpriteEffects.None, 0f);
+            sb.Draw(ribbon, start, null, Emission(secondary, (0.76f + 0.24f * planePeak) * aDraw),
+                rot, ribOrig, new Vector2(beamLen / ribbon.Width, coreW / ribbon.Height), SpriteEffects.None, 0f);
+            sb.Draw(ribbon, start, null, Emission(hotCore, (0.78f + 0.22f * planePeak) * aDraw),
+                rot, ribOrig, new Vector2(beamLen / ribbon.Width, (coreW * (0.28f + 0.24f * planePeak)) / ribbon.Height), SpriteEffects.None, 0f);
+
+            // Острые бегущие блики-искры при пролёте через плоскость игрока (z ~ 1.0)
+            if (planePeak > 0.22f)
+            {
+                float flareSz = Math.Clamp(64f * invZ * planePeak, 20f, 130f);
+                Vector2 fPos = pt + dir * (MathF.Sin(time * 16f + layer.Seed + side * 2.1f) * 180f);
+                sb.Draw(bloom, fPos, null, Emission(primary, 0.44f * planePeak * aDraw),
+                    0f, bloomOrig, (flareSz * 1.4f) / bloom.Width, SpriteEffects.None, 0f);
+                sb.Draw(diamond, fPos, null, Emission(Color.White, 0.94f * planePeak * aDraw),
+                    rot + MathHelper.PiOver2, diamOrig, new Vector2((flareSz * 1.4f) / diamond.Width, (flareSz * 0.16f) / diamond.Height), SpriteEffects.None, 0f);
+            }
+        }
+
+        // Тонкие боковые перемычки-ограничители на ведущем слое смены угла (создают читаемую 3D-рамку прямоугольника!)
+        if (layer.ColorKind >= 1 && z <= 3.65f && z >= 0.48f)
+        {
+            Vector2 gapVec = pRight - pLeft;
+            float gapLen = gapVec.Length();
+            if (gapLen > 8f && gapLen < 2200f)
+            {
+                float gapRot = gapVec.ToRotation();
+                float frameAlpha = aDraw * (layer.ColorKind == 2 ? 0.56f : 0.34f);
+                float frameThick = Math.Clamp(3.6f * invZ, 1.4f, 8.5f);
+                float rectHalfH = Math.Clamp(260f * invZ, 45f, 520f);
+
+                for (int end = -1; end <= 1; end += 2)
+                {
+                    Vector2 barStart = pLeft + dir * (rectHalfH * end);
+                    sb.Draw(ribbon, barStart, null, Emission(secondary, frameAlpha),
+                        gapRot, ribOrig, new Vector2(gapLen / ribbon.Width, frameThick / ribbon.Height), SpriteEffects.None, 0f);
+                }
+            }
+        }
+    }
+
+
+    /// <summary>
+    /// Рисует гиперскоростное пространство ПО ОБЕ СТОРОНЫ от белых стен коридора:
+    /// - Множество созвездий (узлы звёзд + связующие линии), вращающиеся глифы и 3D-варп звёзды-росчерки;
+    /// - Движется с ТОЧНО ТАКОЙ ЖЕ скоростью по Z и поворачивается синхронно с лазерами коридора;
+    /// - Математически НИКОГДА не заходит в центральную безопасную зону между лазерами (perp >= HalfGapPx + 56 px)!
+    /// </summary>
+    private static void DrawPhase2CorridorFlankSpace(
+        SpriteBatch sb,
+        in AbyssCorridorLayerSnapshot layer,
+        Vector2 dir,
+        Vector2 perp,
+        Vector2 canvasCenter,
+        Vector2 canvasSize,
+        Matrix view,
+        Vector2 pad,
+        float layerAlpha,
+        float time)
+    {
+        float z = layer.DepthZ;
+        if (layerAlpha <= 0.02f || z <= 0.24f || z >= layer.SpawnDepthZ)
+            return;
+
+        float invZ = 1f / Math.Max(0.28f, z);
+        float zTail = z + 0.60f;
+        float depthNorm = Math.Clamp(1f - (z - 0.35f) / Math.Max(0.5f, layer.SpawnDepthZ - 0.35f), 0f, 1f);
+        float minPerp = layer.HalfGapPx + 56f;
+
+        Texture2D ribbon = SoftBeamRibbon;
+        Texture2D diamond = SoftSharpDiamond;
+        Texture2D bloom = SoftBloomCircle;
+        Vector2 ribOrig = new(0f, ribbon.Height * 0.5f);
+        Vector2 diamOrig = diamond.Size() * 0.5f;
+        Vector2 bloomOrig = bloom.Size() * 0.5f;
+
+        Color iceCyan = new(142, 224, 255);
+        Color starSilver = new(218, 234, 255);
+        Color astralViolet = new(186, 162, 255);
+
+        int sliceParity = ((int)MathF.Floor(layer.Seed * 17.3f)) & 1;
+        int libCount = AbyssGlyphs.Length;
+        const float margin = 240f;
+
+        Span<Vector2> cWorld = stackalloc Vector2[4];
+        Span<Vector2> cPts = stackalloc Vector2[4];
+        Span<bool> cVis = stackalloc bool[4];
+        Span<Vector2> ePts = stackalloc Vector2[4];
+
+        for (int sideIdx = 0; sideIdx < 2; sideIdx++)
+        {
+            float sideSign = sideIdx == 0 ? -1f : 1f;
+            float sBase = layer.Seed * 13.7f + sideIdx * 47.3f;
+
+            // 1. СКОРОСТНЫЕ 3D-ЗВЁЗДЫ С МНОГОСЛОЙНЫМ Z-VECTORBLUR РОСЧЕРКОМ
+            const int starStreaksPerFlank = 2;
+            for (int st = 0; st < starStreaksPerFlank; st++)
+            {
+                float ss = sBase + st * 19.1f + 3.4f;
+                float pDist = minPerp + MathHelper.Lerp(20f, 940f, Hash01(ss + 1.1f)) * Math.Max(0.9f, z * 0.52f);
+                float parOff = MathHelper.Lerp(-980f, 980f, Hash01(ss + 4.7f)) * Math.Max(0.85f, z * 0.45f);
+                Vector2 worldPos = layer.CenterWorld + perp * (sideSign * pDist) + dir * parOff;
+
+                Vector2 headSc = ProjectWorldPoint3D(worldPos, z, canvasCenter, view, pad);
+                if (headSc.X < -margin || headSc.X > canvasSize.X + margin || headSc.Y < -margin || headSc.Y > canvasSize.Y + margin)
+                    continue;
+
+                Vector2 tailSc = ProjectWorldPoint3D(worldPos, zTail, canvasCenter, view, pad);
+                Vector2 midTailSc = ProjectWorldPoint3D(worldPos, z + 0.28f, canvasCenter, view, pad);
+                Vector2 seg = headSc - tailSc;
+                float segLen = seg.Length();
+
+                float stAlpha = Math.Clamp(layerAlpha * (0.64f + 0.36f * Hash01(ss + 8.2f)), 0f, 1f);
+                Color stCol = (st == 0) ? starSilver : ((sliceParity == 0) ? iceCyan : astralViolet);
+
+                if (segLen > 1.5f && segLen < 780f)
+                {
+                    float segRot = seg.ToRotation();
+                    float wStreak = Math.Clamp(7.0f * invZ, 1.6f, 15.5f);
+                    sb.Draw(ribbon, tailSc, null, Emission(stCol, 0.26f * stAlpha),
+                        segRot, ribOrig, new Vector2((segLen + 5f) / ribbon.Width, (wStreak * 3.1f) / ribbon.Height), SpriteEffects.None, 0f);
+                    sb.Draw(ribbon, tailSc, null, Emission(stCol, 0.48f * stAlpha),
+                        segRot, ribOrig, new Vector2((segLen + 3f) / ribbon.Width, (wStreak * 1.65f) / ribbon.Height), SpriteEffects.None, 0f);
+                    Vector2 nearSeg = headSc - midTailSc;
+                    float nearLen = nearSeg.Length();
+                    if (nearLen > 1f)
+                    {
+                        sb.Draw(ribbon, midTailSc, null, Emission(Color.White, 0.88f * stAlpha),
+                            nearSeg.ToRotation(), ribOrig, new Vector2((nearLen + 2f) / ribbon.Width, (wStreak * 0.56f) / ribbon.Height), SpriteEffects.None, 0f);
+                    }
+                }
+
+                float starSz = Math.Clamp((18f + 14f * Hash01(ss + 11.5f)) * invZ, 5f, 44f);
+                sb.Draw(diamond, headSc, null, Emission(stCol, 0.92f * stAlpha),
+                    layer.AngleRad, diamOrig, new Vector2(starSz / diamond.Width, (starSz * 0.22f) / diamond.Height), SpriteEffects.None, 0f);
+                sb.Draw(diamond, headSc, null, Emission(Color.White, 0.98f * stAlpha),
+                    layer.AngleRad + MathHelper.PiOver2, diamOrig, new Vector2((starSz * 0.78f) / diamond.Width, (starSz * 0.18f) / diamond.Height), SpriteEffects.None, 0f);
+            }
+
+            // 2. ПЛОТНЫЕ СОЗВЕЗДИЯ НА ФЛАНГАХ + 3-СТУПЕНЧАТЫЙ ГЕОМЕТРИЧЕСКИЙ Z-VECTORBLUR!
+            if (sliceParity == 0)
+            {
+                float cSeed = sBase + 71.9f;
+                float clusterPerp = minPerp + MathHelper.Lerp(65f, 520f, Hash01(cSeed + 1.3f)) * Math.Max(0.95f, z * 0.46f);
+                float clusterPar = MathHelper.Lerp(-680f, 680f, Hash01(cSeed + 2.9f)) * Math.Max(0.85f, z * 0.42f);
+                float constellAlpha = Math.Clamp(layerAlpha * 0.84f, 0f, 1f);
+                Color linkCol = (sideIdx == 0) ? iceCyan : starSilver;
+
+                bool anyVis = false;
+                for (int n = 0; n < 4; n++)
+                {
+                    float ns = cSeed + n * 13.3f;
+                    float localPerp = Math.Max(minPerp + 12f, clusterPerp + MathHelper.Lerp(-120f, 260f, Hash01(ns + 5.1f)));
+                    float localPar = clusterPar + (n - 1.5f) * 145f + MathHelper.Lerp(-55f, 55f, Hash01(ns + 9.4f));
+                    Vector2 wp = layer.CenterWorld + perp * (sideSign * localPerp) + dir * localPar;
+                    cWorld[n] = wp;
+                    Vector2 sp = ProjectWorldPoint3D(wp, z, canvasCenter, view, pad);
+                    cPts[n] = sp;
+                    cVis[n] = sp.X >= -margin && sp.X <= canvasSize.X + margin && sp.Y >= -margin && sp.Y <= canvasSize.Y + margin;
+                    if (cVis[n]) anyVis = true;
+                }
+
+                if (anyVis)
+                {
+                    float lineW = Math.Clamp(3.6f * invZ, 1.2f, 9.5f);
+
+                    for (int eb = 3; eb >= 1; eb--)
+                    {
+                        float ez = z + 0.14f * eb;
+                        float eInvZ = 1f / Math.Max(0.32f, ez);
+                        float eAlpha = constellAlpha * (eb == 1 ? 0.36f : (eb == 2 ? 0.19f : 0.08f));
+                        float eLineW = Math.Clamp(3.4f * eInvZ, 1.1f, 8.8f);
+
+                        for (int n = 0; n < 4; n++)
+                            ePts[n] = ProjectWorldPoint3D(cWorld[n], ez, canvasCenter, view, pad);
+
+                        for (int n = 0; n < 3; n++)
+                        {
+                            if (!cVis[n] && !cVis[n + 1]) continue;
+                            Vector2 ed = ePts[n + 1] - ePts[n];
+                            float elen = ed.Length();
+                            if (elen < 2f || elen > 920f) continue;
+
+                            sb.Draw(ribbon, ePts[n], null, Emission(linkCol, eAlpha),
+                                ed.ToRotation(), ribOrig, new Vector2(elen / ribbon.Width, (eLineW * 2.2f) / ribbon.Height), SpriteEffects.None, 0f);
+                        }
+                    }
+
+                    for (int n = 0; n < 4; n++)
+                    {
+                        if (!cVis[n]) continue;
+                        Vector2 nodeTail = ProjectWorldPoint3D(cWorld[n], z + 0.34f, canvasCenter, view, pad);
+                        Vector2 nd = cPts[n] - nodeTail;
+                        float nLen = nd.Length();
+                        if (nLen > 2f && nLen < 520f)
+                        {
+                            sb.Draw(ribbon, nodeTail, null, Emission(linkCol, 0.34f * constellAlpha),
+                                nd.ToRotation(), ribOrig, new Vector2((nLen + 2f) / ribbon.Width, (lineW * 1.45f) / ribbon.Height), SpriteEffects.None, 0f);
+                        }
+                    }
+
+                    for (int n = 0; n < 3; n++)
+                    {
+                        if (!cVis[n] && !cVis[n + 1]) continue;
+                        Vector2 d = cPts[n + 1] - cPts[n];
+                        float len = d.Length();
+                        if (len < 2f || len > 920f) continue;
+
+                        float lRot = d.ToRotation();
+                        sb.Draw(ribbon, cPts[n], null, Emission(linkCol, 0.36f * constellAlpha),
+                            lRot, ribOrig, new Vector2(len / ribbon.Width, (lineW * 2.6f) / ribbon.Height), SpriteEffects.None, 0f);
+                        sb.Draw(ribbon, cPts[n], null, Emission(Color.White, 0.78f * constellAlpha),
+                            lRot, ribOrig, new Vector2(len / ribbon.Width, lineW / ribbon.Height), SpriteEffects.None, 0f);
+                    }
+
+                    float nodeSz = Math.Clamp(22f * invZ, 5.5f, 54f);
+                    for (int n = 0; n < 4; n++)
+                    {
+                        if (!cVis[n]) continue;
+                        sb.Draw(bloom, cPts[n], null, Emission(linkCol, 0.34f * constellAlpha),
+                            0f, bloomOrig, (nodeSz * 1.45f) / bloom.Width, SpriteEffects.None, 0f);
+                        sb.Draw(diamond, cPts[n], null, Emission(Color.White, 0.96f * constellAlpha),
+                            0f, diamOrig, new Vector2(nodeSz / diamond.Width, (nodeSz * 0.22f) / diamond.Height), SpriteEffects.None, 0f);
+                        sb.Draw(diamond, cPts[n], null, Emission(Color.White, 0.96f * constellAlpha),
+                            MathHelper.PiOver2, diamOrig, new Vector2(nodeSz / diamond.Width, (nodeSz * 0.22f) / diamond.Height), SpriteEffects.None, 0f);
+                    }
+                }
+            }
+
+            // 3. ГИПЕРСКОРОСТНЫЕ ГЛИФЫ НА ФЛАНГАХ + 3-СТУПЕНЧАТЫЙ Z-VECTORBLUR!
+            if (sliceParity == 1)
+            {
+                const int glyphsPerFlank = 2;
+                for (int gi = 0; gi < glyphsPerFlank; gi++)
+                {
+                    float gs = sBase + 113.5f + gi * 29.7f;
+                    float gPerp = minPerp + MathHelper.Lerp(52f, 640f, Hash01(gs + 1.7f)) * Math.Max(0.95f, z * 0.48f);
+                    float gPar = MathHelper.Lerp(-760f, 760f, Hash01(gs + 6.3f)) * Math.Max(0.85f, z * 0.44f);
+                    Vector2 gWorld = layer.CenterWorld + perp * (sideSign * gPerp) + dir * gPar;
+                    Vector2 gSc = ProjectWorldPoint3D(gWorld, z, canvasCenter, view, pad);
+                    if (gSc.X < -margin || gSc.X > canvasSize.X + margin || gSc.Y < -margin || gSc.Y > canvasSize.Y + margin)
+                        continue;
+
+                    int step = (int)MathF.Floor(time * 4.2f + Hash01(gs + 3.1f) * 19f);
+                    int glyphIdx = ((int)(Hash01(gs + step * 7.3f) * libCount) % libCount + libCount) % libCount;
+                    float baseScale = 2.6f + 1.4f * Hash01(gs + 9.8f);
+                    float gScale = Math.Clamp(baseScale * invZ, 0.7f, 9.5f);
+                    float gRot = layer.AngleRad + MathF.Sin(time * 2.2f + gs) * 0.35f;
+                    float cRot = MathF.Cos(gRot), sRot = MathF.Sin(gRot);
+                    float strokeW = Math.Clamp(1.9f * invZ, 1.1f, 5.4f);
+                    float gAlpha = Math.Clamp(layerAlpha * 0.88f, 0f, 1f);
+                    Color gCol = (gi == 0) ? starSilver : ((sideIdx == 0) ? iceCyan : astralViolet);
+
+                    for (int eb = 3; eb >= 1; eb--)
+                    {
+                        float ez = z + 0.13f * eb;
+                        float eInvZ = 1f / Math.Max(0.32f, ez);
+                        Vector2 eSc = ProjectWorldPoint3D(gWorld, ez, canvasCenter, view, pad);
+                        float eScale = Math.Clamp(baseScale * eInvZ, 0.55f, 8.8f);
+                        float eStrokeW = Math.Clamp(2.1f * eInvZ, 1.0f, 5.0f);
+                        float eAlpha = gAlpha * (eb == 1 ? 0.34f : (eb == 2 ? 0.17f : 0.07f));
+                        DrawAbyssGlyphStrokes(sb, eSc, glyphIdx, eScale, cRot, sRot, eStrokeW, gCol, eAlpha, whiteCoreAlpha: 0f);
+                    }
+
+                    sb.Draw(bloom, gSc, null, Emission(gCol, 0.24f * gAlpha),
+                        0f, bloomOrig, (26f * gScale) / bloom.Width, SpriteEffects.None, 0f);
+                    DrawAbyssGlyphStrokes(sb, gSc, glyphIdx, gScale, cRot, sRot, strokeW, gCol, gAlpha, whiteCoreAlpha: depthNorm > 0.30f ? 0.55f : 0f);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Превращение Мины в сияющую летающую космическую звезду во время 3D-паутины:
+    /// мягкий шёлковый шлейф полёта, вращающиеся 2.5D-кольца и яркое 8-лучевое звёздное ядро!
+    /// </summary>
+    private static void DrawPhase2MinaFlyingStar(
+        SpriteBatch sb,
+        in AbyssMinaStarFormSnapshot star,
+        ReadOnlySpan<Vector2> trail,
+        Vector2 canvasSize,
+        Matrix view,
+        Vector2 pad,
+        float opacity,
+        float time)
+    {
+        float a = Math.Clamp(star.Intensity * opacity, 0f, 1f);
+        if (a <= 0.02f)
+            return;
+
+        Vector2 headSc = Vector2.Transform(star.PositionWorld - Main.screenPosition, view) + pad;
+        if (headSc.X < -320f || headSc.X > canvasSize.X + 320f || headSc.Y < -320f || headSc.Y > canvasSize.Y + 320f)
+            return;
+
+        Texture2D ribbon = SoftBeamRibbon;
+        Texture2D bloom = SoftBloomCircle;
+        Texture2D diamond = SoftSharpDiamond;
+        Texture2D shock = SoftShockwaveRing;
+        Vector2 ribOrig = new(0f, ribbon.Height * 0.5f);
+        Vector2 bloomOrig = bloom.Size() * 0.5f;
+        Vector2 diamOrig = diamond.Size() * 0.5f;
+        Vector2 shockOrig = shock.Size() * 0.5f;
+
+        Color crimson = new(255, 36, 86);
+        Color astralGold = new(255, 214, 134);
+        Color starCyan = new(132, 232, 255);
+
+        // 1. Шёлковый рассеивающийся звёздный шлейф за летающей Миной-звездой
+        int tCount = Math.Min(star.TrailCount, trail.Length);
+        if (tCount >= 2)
+        {
+            Vector2 prevSc = headSc;
+            for (int k = 1; k < tCount; k++)
+            {
+                float frac = k / (float)(tCount - 1);
+                float inv = 1f - frac;
+                Vector2 curSc = Vector2.Transform(trail[k] - Main.screenPosition, view) + pad;
+                Vector2 delta = curSc - prevSc;
+                float len = delta.Length();
+                if (len > 0.5f && len < 420f)
+                {
+                    float rot = delta.ToRotation();
+                    float hazeA = MathF.Pow(inv, 1.45f) * a;
+                    float coreA = MathF.Pow(inv, 2.0f) * a;
+                    Color trailCol = Color.Lerp(astralGold, crimson, frac);
+
+                    sb.Draw(ribbon, prevSc, null, Emission(trailCol, 0.36f * hazeA),
+                        rot, ribOrig, new Vector2((len + 5f) / ribbon.Width, (38f * (0.45f + 0.55f * inv)) / ribbon.Height), SpriteEffects.None, 0f);
+                    sb.Draw(ribbon, prevSc, null, Emission(Color.White, 0.82f * coreA),
+                        rot, ribOrig, new Vector2((len + 3f) / ribbon.Width, (12f * inv) / ribbon.Height), SpriteEffects.None, 0f);
+
+                    if ((k & 1) == 1 && k < tCount - 1)
+                    {
+                        Vector2 mid = 0.5f * (prevSc + curSc);
+                        float spSz = 12f * inv + 4f;
+                        float spRot = time * 3.2f + k;
+                        sb.Draw(diamond, mid, null, Emission(starCyan, 0.72f * hazeA),
+                            spRot, diamOrig, new Vector2(spSz / diamond.Width, (spSz * 0.22f) / diamond.Height), SpriteEffects.None, 0f);
+                        sb.Draw(diamond, mid, null, Emission(starCyan, 0.72f * hazeA),
+                            spRot + MathHelper.PiOver2, diamOrig, new Vector2(spSz / diamond.Width, (spSz * 0.22f) / diamond.Height), SpriteEffects.None, 0f);
+                    }
+                }
+                prevSc = curSc;
+            }
+        }
+
+        // 2. Вращающиеся 2.5D-кольца и 8-лучевое ядро Мины-звезды!
+        float pulse = 0.90f + 0.10f * MathF.Sin(time * 12f);
+        float sz = 78f * pulse;
+        float spin = time * 1.85f;
+        float velRot = star.Velocity.LengthSquared() > 1f ? star.Velocity.ToRotation() : 0f;
+
+        sb.Draw(bloom, headSc, null, Emission(crimson, 0.44f * a),
+            0f, bloomOrig, (sz * 2.15f) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(bloom, headSc, null, Emission(astralGold, 0.56f * a),
+            0f, bloomOrig, (sz * 1.15f) / bloom.Width, SpriteEffects.None, 0f);
+
+        // Пара перекрещённых 2.5D-колец вокруг звезды
+        sb.Draw(shock, headSc, null, Emission(astralGold, 0.78f * a),
+            spin, shockOrig, new Vector2((sz * 1.25f) / shock.Width, (sz * 0.48f) / shock.Height), SpriteEffects.None, 0f);
+        sb.Draw(shock, headSc, null, Emission(starCyan, 0.62f * a),
+            -spin * 1.25f + 0.9f, shockOrig, new Vector2((sz * 1.10f) / shock.Width, (sz * 0.42f) / shock.Height), SpriteEffects.None, 0f);
+
+        // Диагональные лучи
+        sb.Draw(diamond, headSc, null, Emission(astralGold, 0.88f * a),
+            spin + MathHelper.PiOver4, diamOrig, new Vector2((sz * 1.05f) / diamond.Width, (sz * 0.14f) / diamond.Height), SpriteEffects.None, 0f);
+        sb.Draw(diamond, headSc, null, Emission(astralGold, 0.88f * a),
+            spin - MathHelper.PiOver4, diamOrig, new Vector2((sz * 1.05f) / diamond.Width, (sz * 0.14f) / diamond.Height), SpriteEffects.None, 0f);
+
+        // Главный 4-лучевой бриллиантовый крест
+        sb.Draw(diamond, headSc, null, Emission(crimson, 0.96f * a),
+            velRot, diamOrig, new Vector2((sz * 1.85f) / diamond.Width, (sz * 0.22f) / diamond.Height), SpriteEffects.None, 0f);
+        sb.Draw(diamond, headSc, null, Emission(crimson, 0.96f * a),
+            velRot + MathHelper.PiOver2, diamOrig, new Vector2((sz * 1.48f) / diamond.Width, (sz * 0.20f) / diamond.Height), SpriteEffects.None, 0f);
+
+        sb.Draw(diamond, headSc, null, Emission(Color.White, 1.0f * a),
+            velRot, diamOrig, new Vector2((sz * 1.25f) / diamond.Width, (sz * 0.11f) / diamond.Height), SpriteEffects.None, 0f);
+        sb.Draw(diamond, headSc, null, Emission(Color.White, 1.0f * a),
+            velRot + MathHelper.PiOver2, diamOrig, new Vector2((sz * 0.96f) / diamond.Width, (sz * 0.10f) / diamond.Height), SpriteEffects.None, 0f);
+
+        sb.Draw(bloom, headSc, null, Emission(Color.White, 0.98f * a),
+            0f, bloomOrig, (sz * 0.42f) / bloom.Width, SpriteEffects.None, 0f);
+    }
+
+    /// <summary>
+    /// Золотисто-белые нити-натяжители, которыми Мина в форме летающей звезды в реальном времени
+    /// «плетёт» каждый новый 3D-срез паутины (и ало-белый разряд при перевороте вращения в Акте 3)!
+    /// </summary>
+    private static void DrawPhase2WeaveTethers(
+        SpriteBatch sb,
+        ReadOnlySpan<AbyssWeaveTetherSnapshot> tethers,
+        Vector2 canvasCenter,
+        Vector2 canvasSize,
+        Matrix view,
+        Vector2 pad,
+        float opacity,
+        float time)
+    {
+        Texture2D ribbon = SoftBeamRibbon;
+        Texture2D diamond = SoftSharpDiamond;
+        Texture2D bloom = SoftBloomCircle;
+        Vector2 ribOrig = new(0f, ribbon.Height * 0.5f);
+        Vector2 diamOrig = diamond.Size() * 0.5f;
+        Vector2 bloomOrig = bloom.Size() * 0.5f;
+
+        Color goldSilk = new(255, 218, 134);
+        Color flipCrimson = new(255, 42, 86);
+        Color darkInk = new(14, 2, 18);
+
+        for (int i = 0; i < tethers.Length; i++)
+        {
+            ref readonly AbyssWeaveTetherSnapshot t = ref tethers[i];
+            float a = Math.Clamp(t.Alpha * opacity, 0f, 1f);
+            if (a <= 0.02f || t.TargetZ <= Phase2NearClipZ)
+                continue;
+
+            Vector2 p0 = Vector2.Transform(t.MinaWorld - Main.screenPosition, view) + pad;
+            Vector2 pTarget = ProjectWorldPoint3D(t.TargetWorld, t.TargetZ, canvasCenter, view, pad);
+
+            float shootU = MathHelper.SmoothStep(0f, 1f, Math.Clamp(t.Progress01 / 0.28f, 0f, 1f));
+            Vector2 pEnd = Vector2.Lerp(p0, pTarget, shootU);
+
+            Vector2 delta = pEnd - p0;
+            float len = delta.Length();
+            if (len < 4f || len > 3200f)
+                continue;
+
+            float rot = delta.ToRotation();
+            Color outerCol = t.IsFlipBurst ? flipCrimson : goldSilk;
+            float wCore = (t.IsFlipBurst ? 8.5f : 4.8f) * (0.45f + 0.55f * a);
+
+            sb.Draw(ribbon, p0, null, Emission(outerCol, 0.42f * a),
+                rot, ribOrig, new Vector2(len / ribbon.Width, (wCore * 3.0f) / ribbon.Height), SpriteEffects.None, 0f);
+            sb.Draw(ribbon, p0, null, Emission(Color.White, 0.92f * a),
+                rot, ribOrig, new Vector2(len / ribbon.Width, wCore / ribbon.Height), SpriteEffects.None, 0f);
+
+            if (shootU > 0.72f)
+            {
+                float nodeA = a * MathHelper.SmoothStep(0f, 1f, (shootU - 0.72f) / 0.28f);
+                float invZ = 1f / Math.Max(0.45f, t.TargetZ);
+                float sz = Math.Clamp((t.IsFlipBurst ? 84f : 56f) * invZ, 16f, 120f);
+                float spin = time * 5.2f + i * 1.3f;
+
+                sb.Draw(bloom, pTarget, null, Emission(outerCol, 0.52f * nodeA),
+                    0f, bloomOrig, (sz * 1.45f) / bloom.Width, SpriteEffects.None, 0f);
+                sb.Draw(diamond, pTarget, null, Emission(Color.White, 0.98f * nodeA),
+                    spin, diamOrig, new Vector2(sz / diamond.Width, (sz * 0.18f) / diamond.Height), SpriteEffects.None, 0f);
+                sb.Draw(diamond, pTarget, null, Emission(Color.White, 0.98f * nodeA),
+                    spin + MathHelper.PiOver2, diamOrig, new Vector2(sz / diamond.Width, (sz * 0.18f) / diamond.Height), SpriteEffects.None, 0f);
+            }
+
+            if (t.IsFlipBurst && a > 0.30f && (i & 1) == 0)
+            {
+                DrawUltraHDLightning(
+                    sb: sb,
+                    startScreenPos: p0,
+                    endScreenPos: pEnd,
+                    seed: MathF.Floor(time * 28f) * 3.7f + i * 11.3f,
+                    thicknessPx: 1.8f * a + 0.8f,
+                    maxDisplacementPx: 14f * a,
+                    opacity: a * 0.90f,
+                    darkShadowColor: darkInk,
+                    primaryGlowColor: flipCrimson,
+                    coreColor: Color.White,
+                    spawnBranches: false
+                );
+            }
+        }
+    }
+
 }

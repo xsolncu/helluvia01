@@ -573,7 +573,7 @@ namespace helluvia01.Content.Graphics
                 _tiltVortexAngle = tiltAngleRad;
                 _tiltVortexArcBend = Math.Clamp(arcBend, 0f, 1f);
                 _tiltVortexSwirl = swirlAngleRad;
-                _tiltVortexZoom = Math.Clamp(zoom, 1.0f, 1.45f);
+                _tiltVortexZoom = Math.Clamp(zoom, 1.0f, 2.18f);
                 _tiltVortexChroma = Math.Clamp(chroma, 0f, 1f);
             }
         }
@@ -636,7 +636,7 @@ namespace helluvia01.Content.Graphics
             _bwFlickerFg = fgColor;
             _bwFlickerDuration = Math.Max(4, durationTicks);
             _bwFlickerTicks = Math.Max(_bwFlickerTicks, _bwFlickerDuration);
-            _bwFlickerPulsePeriod = Math.Clamp(pulsePeriod, 3, 8);
+            _bwFlickerPulsePeriod = Math.Clamp(pulsePeriod, 2, 8);
             _bwFlickerThreshold = Math.Clamp(threshold, 0.01f, 0.50f);
             _bwFlickerContrast = Math.Max(4f, contrast);
         }
@@ -1617,16 +1617,18 @@ namespace helluvia01.Content.Graphics
             if (_bwFlickerTicks > 0)
             {
                 int age = Math.Max(0, _bwFlickerDuration - _bwFlickerTicks);
-                int period = Math.Max(3, _bwFlickerPulsePeriod);
+                int period = Math.Max(2, _bwFlickerPulsePeriod);
                 int phase = age % period;
-                float weight = period <= 4
-                    ? (phase < 2 ? 0.98f : 0.0f) // Резкое 2-тиковое мигание (2 ON / 2 OFF)!
-                    : phase switch
-                    {
-                        0 or 1 or 2 => 0.96f,
-                        3 => 0.45f,
-                        _ => 0.0f
-                    };
+                float weight = period == 2
+                    ? (phase == 1 ? 0.99f : 0.0f) // Ультра-быстрый 1-тиковый фликер (ЧБ / ОБЫЧНЫЙ)!
+                    : period <= 4
+                        ? (phase < 2 ? 0.98f : 0.0f) // Резкое 2-тиковое мигание (2 ON / 2 OFF)!
+                        : phase switch
+                        {
+                            0 or 1 or 2 => 0.96f,
+                            3 => 0.45f,
+                            _ => 0.0f
+                        };
 
                 if (weight > 0.01f)
                 {

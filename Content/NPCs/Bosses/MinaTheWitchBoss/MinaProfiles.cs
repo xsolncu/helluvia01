@@ -33,6 +33,7 @@ public sealed record MinaBalanceProfile
     public int BaseWardRebuildTicks { get; init; } = 1080;
 
     public float Phase2HealthRatio { get; init; } = 0.75f;
+    public float Phase3HealthRatio { get; init; } = 0.40f;
     public float Phase25HealthRatio { get; init; } = 0.35f;
     public float DesperateHealthRatio { get; init; } = 0.15f;
 
