@@ -63,7 +63,9 @@ $shaders = @(
     "Content\Effects\MinaOverdriveTunnel.fx",
     "Content\Effects\MinaIvorySanctum.fx",
     "Content\Effects\ScreenFlicker.fx",
-    "Content\Effects\ScreenDuotone.fx"
+    "Content\Effects\ScreenDuotone.fx",
+    "Content\Effects\MinaGargantuaBlackHole.fx",
+    "Content\Effects\ScreenTiltVortex.fx"
 )
 
 foreach ($relPath in $shaders) {

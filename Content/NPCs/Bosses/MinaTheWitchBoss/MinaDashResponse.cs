@@ -145,6 +145,7 @@ public sealed partial class MinaTheWitchBoss
 
     internal bool CanCounter(Player player) =>
         (_state is BossPhaseState.Phase1_HexWaltz or BossPhaseState.Phase2_UnboundArcana or BossPhaseState.Desperate_SampoCollapse) &&
+        !IsPhase2ChannelingAttack &&
         !_miniMeditationActive && !StarsOpen && !AnyWardHolding && _charge == 0 && !PalmFollowupPause && _counterTarget < 0 &&
         (!_isSuddenStrikeActive || _strikeTicks > PalmPursuitTicks) &&
         player.active && !player.dead && Vector2.DistanceSquared(player.Center, NPC.Center) < 4600f * 4600f;

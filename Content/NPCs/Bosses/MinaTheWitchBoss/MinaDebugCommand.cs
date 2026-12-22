@@ -10,14 +10,14 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 /// <summary>
 /// Чат-команда быстрого тестирования:
-/// /minaphase <intro|p1|rush|flawless|stagger|p2|fall|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]
+/// /minaphase <intro|p1|rush|flawless|stagger|p2|fall|constell|starfall|tornado|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]
 /// </summary>
 public sealed class MinaDebugCommand : ModCommand
 {
     public override CommandType Type => CommandType.World;
     public override string Command => "minaphase";
-    public override string Usage => "/minaphase <intro|p1|rush|flawless|stagger|p2|fall|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]";
-    public override string Description => "Spawns (if needed) and tests MinaTheWitchBoss phases, Phase 2 Abyssal Freefall, dash patterns, Flawless Stagger/Buff, or Ruby/Black/White ward mechanics.";
+    public override string Usage => "/minaphase <intro|p1|rush|flawless|stagger|p2|fall|constell|starfall|tornado|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]";
+    public override string Description => "Spawns (if needed) and tests MinaTheWitchBoss phases, Phase 2 Abyssal Freefall & 3D Rotating Constellations, dash patterns, Flawless Stagger/Buff, or Ruby/Black/White ward mechanics.";
 
     public override void Action(CommandCaller caller, string input, string[] args)
     {
@@ -78,8 +78,32 @@ public sealed class MinaDebugCommand : ModCommand
         if (key is "fall" or "p2fall" or "abyss" or "depth")
         {
             boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase2_UnboundArcana, caller.Player, overrideOrbs);
-            boss.DebugStartPhase2Fall(caller.Player);
-            caller.Reply("Mina -> Phase 2 Attack 1: Abyssal Freefall + Z-Depth Vertical/Horizontal Lasers!", Color.Cyan);
+            boss.DebugStartPhase2Fall(caller.Player, startAtConstellations: false);
+            caller.Reply("Mina -> Phase 2 Attack 1: 15s Z-Depth Lasers -> 15s Corkscrew 3D Constellations!", Color.Cyan);
+            return;
+        }
+
+        if (key is "constell" or "constellation" or "3d" or "web" or "corkscrew")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase2_UnboundArcana, caller.Player, overrideOrbs);
+            boss.DebugStartPhase2Fall(caller.Player, startAtConstellations: true);
+            caller.Reply("Mina -> Phase 2 Gargantua + 3D Web (BLACK+RED surge +30% speed in final 6s)!", Color.HotPink);
+            return;
+        }
+
+        if (key is "starfall" or "tilt" or "storm" or "p2a2")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase2_UnboundArcana, caller.Player, overrideOrbs);
+            boss.DebugStartPhase2Starfall(caller.Player, startAtTornado: false);
+            caller.Reply("Mina -> Phase 2 Attack 2: 5s Left-Tilt Starfall -> 5s Right-Tilt Starfall -> 7s Semicircle Tornado!", Color.Gold);
+            return;
+        }
+
+        if (key is "tornado" or "vortex" or "cyclone")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase2_UnboundArcana, caller.Player, overrideOrbs);
+            boss.DebugStartPhase2Starfall(caller.Player, startAtTornado: true);
+            caller.Reply("Mina -> Phase 2 Center of the Cosmic Tornado (7s semicircle left-spin)!", Color.Cyan);
             return;
         }
 

@@ -445,6 +445,15 @@ namespace helluvia01.Content.Graphics
 
         private static int _pureInvertTicks;
 
+        // Многоразовый шейдер наклона экрана и полукруглого торнадо (ScreenTiltVortex.fxb)
+        private static float _tiltVortexTarget;
+        private static float _tiltVortexIntensity;
+        private static float _tiltVortexAngle;
+        private static float _tiltVortexArcBend;
+        private static float _tiltVortexSwirl;
+        private static float _tiltVortexZoom = 1.14f;
+        private static float _tiltVortexChroma = 0.20f;
+
         // Многоразовый шейдер пульсирующей подсветки экрана (ScreenFlicker.fxb)
         private static float _screenFlickerTarget;
         private static float _screenFlickerIntensity;
@@ -453,11 +462,24 @@ namespace helluvia01.Content.Graphics
         private static float _screenFlickerVignetteBias = 0.35f;
         private static Color _screenFlickerTint = new(226, 240, 255);
 
-        // Многоразовый короткий BW-фликер на чёрном фоне (через ScreenDuotone.fxb)
+        // Многоразовый покадровый устойчивый дуотон (например, RED+BLACK -> инверсия -> BLACK+WHITE -> обычный цветокор!)
+        private static float _sustainedDuotoneTarget;
+        private static float _sustainedDuotoneIntensity;
+        private static Color _sustainedDuotoneBg = Color.Black;
+        private static Color _sustainedDuotoneFg = Color.White;
+        private static float _sustainedDuotoneFloor = 0.16f;
+        private static float _sustainedDuotoneCeil = 0.58f;
+        private static float _sustainedDuotoneEdge = 0.42f;
+        private static bool _sustainedDuotoneSnapIn;
+
+        // Многоразовый короткий дуотон-фликер (ЧБ, Black+Red и любые другие пары через ScreenDuotone.fxb)
         private static int _bwFlickerTicks;
         private static int _bwFlickerDuration = 12;
+        private static int _bwFlickerPulsePeriod = 5;
         private static float _bwFlickerThreshold = 0.15f;
         private static float _bwFlickerContrast = 22f;
+        private static Color _bwFlickerBg = Color.Black;
+        private static Color _bwFlickerFg = Color.White;
 
         private static NineLivesPostProcessParams _nineLivesTarget;
         private static NineLivesPostProcessParams _nineLivesActive;
@@ -509,6 +531,8 @@ namespace helluvia01.Content.Graphics
         public static bool IsPostProcessingActive =>
             _minaPulseTicks > 0 ||
             _bwFlickerTicks > 0 ||
+            _sustainedDuotoneIntensity > 0.004f ||
+            _tiltVortexIntensity > 0.004f ||
             _screenFlickerIntensity > 0.004f ||
             MinaRupture.Active ||
             _desaturateIntensity > 0.01f ||
@@ -534,6 +558,26 @@ namespace helluvia01.Content.Graphics
             _nineLivesTarget.Active = true;
         }
 
+        public static void RequestScreenTiltVortex(
+            float intensity,
+            float tiltAngleRad = 0f,
+            float arcBend = 0f,
+            float swirlAngleRad = 0f,
+            float zoom = 1.15f,
+            float chroma = 0.22f)
+        {
+            float clamped = Math.Clamp(intensity, 0f, 1f);
+            if (clamped >= _tiltVortexTarget)
+            {
+                _tiltVortexTarget = clamped;
+                _tiltVortexAngle = tiltAngleRad;
+                _tiltVortexArcBend = Math.Clamp(arcBend, 0f, 1f);
+                _tiltVortexSwirl = swirlAngleRad;
+                _tiltVortexZoom = Math.Clamp(zoom, 1.0f, 1.45f);
+                _tiltVortexChroma = Math.Clamp(chroma, 0f, 1f);
+            }
+        }
+
         public static void RequestScreenFlicker(
             float intensity,
             float frequencyHz = 8.0f,
@@ -552,13 +596,54 @@ namespace helluvia01.Content.Graphics
             }
         }
 
-        public static void TriggerBwFlicker(int durationTicks = 12, float threshold = 0.15f, float contrast = 22f)
+        /// <summary>
+        /// Многоразовый покадровый запрос устойчивого дуотона (ScreenDuotone.fxb):
+        /// snapIn = true даёт мгновенный резкий перескок на 1-м кадре, а после прекращения вызовов плавно уходит в обычный цветокор.
+        /// </summary>
+        public static void RequestSustainedDuotone(
+            Color bgColor,
+            Color fgColor,
+            float intensity = 1f,
+            float shadowFloor = 0.16f,
+            float highlightCeil = 0.56f,
+            float edgeAccent = 0.42f,
+            bool snapIn = true)
         {
             if (Main.dedServ) return;
-            _bwFlickerDuration = Math.Max(6, durationTicks);
+            float clamped = Math.Clamp(intensity, 0f, 1f);
+            if (clamped >= _sustainedDuotoneTarget)
+            {
+                _sustainedDuotoneTarget = clamped;
+                _sustainedDuotoneBg = bgColor;
+                _sustainedDuotoneFg = fgColor;
+                _sustainedDuotoneFloor = Math.Clamp(shadowFloor, 0.02f, 0.78f);
+                _sustainedDuotoneCeil = Math.Clamp(highlightCeil, _sustainedDuotoneFloor + 0.06f, 1f);
+                _sustainedDuotoneEdge = Math.Clamp(edgeAccent, 0f, 1f);
+                _sustainedDuotoneSnapIn = snapIn;
+            }
+        }
+
+        public static void TriggerDuotoneFlicker(
+            Color bgColor,
+            Color fgColor,
+            int durationTicks = 12,
+            int pulsePeriod = 4,
+            float threshold = 0.14f,
+            float contrast = 22f)
+        {
+            if (Main.dedServ) return;
+            _bwFlickerBg = bgColor;
+            _bwFlickerFg = fgColor;
+            _bwFlickerDuration = Math.Max(4, durationTicks);
             _bwFlickerTicks = Math.Max(_bwFlickerTicks, _bwFlickerDuration);
+            _bwFlickerPulsePeriod = Math.Clamp(pulsePeriod, 3, 8);
             _bwFlickerThreshold = Math.Clamp(threshold, 0.01f, 0.50f);
             _bwFlickerContrast = Math.Max(4f, contrast);
+        }
+
+        public static void TriggerBwFlicker(int durationTicks = 12, float threshold = 0.15f, float contrast = 22f)
+        {
+            TriggerDuotoneFlicker(Color.Black, Color.White, durationTicks, pulsePeriod: 5, threshold, contrast);
         }
 
         public static void RegisterScenePass(ICinematicScenePass pass)
@@ -829,6 +914,8 @@ namespace helluvia01.Content.Graphics
         {
             MinaRupture.Reset();
             _minaPulseTicks = _rubyBlurTicks = _bwFlickerTicks = 0;
+            _sustainedDuotoneTarget = _sustainedDuotoneIntensity = 0f;
+            _tiltVortexTarget = _tiltVortexIntensity = 0f;
             _screenFlickerTarget = _screenFlickerIntensity = 0f;
             if (!Main.dedServ)
             {
@@ -851,6 +938,8 @@ namespace helluvia01.Content.Graphics
         {
             MinaRupture.Reset();
             _minaPulseTicks = _rubyBlurTicks = _bwFlickerTicks = 0;
+            _sustainedDuotoneTarget = _sustainedDuotoneIntensity = 0f;
+            _tiltVortexTarget = _tiltVortexIntensity = 0f;
             _screenFlickerTarget = _screenFlickerIntensity = 0f;
             Cracks.Clear();
             _desaturateTarget = 0f;
@@ -938,6 +1027,28 @@ namespace helluvia01.Content.Graphics
                 if (_softFlashElapsed >= _softFlashFadeInTicks + _softFlashFadeOutTicks)
                     _softFlashPeakAlpha = 0f;
             }
+
+            if (_sustainedDuotoneTarget > 0.001f && _sustainedDuotoneSnapIn)
+                _sustainedDuotoneIntensity = _sustainedDuotoneTarget;
+            else
+                _sustainedDuotoneIntensity = MathHelper.Lerp(
+                    _sustainedDuotoneIntensity,
+                    _sustainedDuotoneTarget,
+                    _sustainedDuotoneTarget > _sustainedDuotoneIntensity ? 0.30f : 0.22f
+                );
+            if (_sustainedDuotoneIntensity < 0.004f && _sustainedDuotoneTarget <= 0.001f)
+                _sustainedDuotoneIntensity = 0f;
+            _sustainedDuotoneTarget = 0f;
+            _sustainedDuotoneSnapIn = false;
+
+            _tiltVortexIntensity = MathHelper.Lerp(
+                _tiltVortexIntensity,
+                _tiltVortexTarget,
+                _tiltVortexTarget > _tiltVortexIntensity ? 0.22f : 0.14f
+            );
+            if (_tiltVortexIntensity < 0.003f && _tiltVortexTarget <= 0.001f)
+                _tiltVortexIntensity = 0f;
+            _tiltVortexTarget = 0f;
 
             _screenFlickerIntensity = MathHelper.Lerp(
                 _screenFlickerIntensity,
@@ -1254,6 +1365,21 @@ namespace helluvia01.Content.Graphics
                 ));
             }
 
+            // 5b-2. Наклон экрана и полукруглый космический смерч (ScreenTiltVortex.fxb)
+            if (_tiltVortexIntensity > 0.004f)
+            {
+                TryRunPass((src, dst) => EffectDrawing.ApplyScreenTiltVortexPass(
+                    source: src,
+                    destination: dst,
+                    intensity: _tiltVortexIntensity,
+                    tiltAngleRad: _tiltVortexAngle,
+                    arcBend: _tiltVortexArcBend,
+                    swirlAngleRad: _tiltVortexSwirl,
+                    zoom: _tiltVortexZoom,
+                    chroma: _tiltVortexChroma
+                ));
+            }
+
             // 5c. s_EdgeRays — лучи от контуров до тумана
             if (_nineLivesActive.Active && _nineLivesActive.EdgeRaysIntensity > 0.004f)
             {
@@ -1476,30 +1602,46 @@ namespace helluvia01.Content.Graphics
                 sb.End();
             }
 
-            // 6d. Короткий многоразовый ЧБ-фликер на чёрном фоне (чистый плавный дуотон без блинов от блума!)
+            // 6d-0. Многоразовый устойчивый дуотон (например, RED+BLACK -> инверсия -> BLACK+WHITE -> обычный цветокор!)
+            if (_sustainedDuotoneIntensity > 0.004f)
+            {
+                if (TryRunPass((src, dst) => EffectDrawing.ApplyScreenDuotonePass(
+                    src, dst, _sustainedDuotoneBg, _sustainedDuotoneFg, _sustainedDuotoneIntensity,
+                    shadowFloor: _sustainedDuotoneFloor, highlightCeil: _sustainedDuotoneCeil, edgeAccent: _sustainedDuotoneEdge)))
+                {
+                    refugeCrop = Rectangle.Empty;
+                }
+            }
+
+            // 6d. Многоразовый резкий дуотон-фликер (ЧБ, BLACK+RED и др. через чистый ScreenDuotone.fxb)
             if (_bwFlickerTicks > 0)
             {
                 int age = Math.Max(0, _bwFlickerDuration - _bwFlickerTicks);
-                float weight = (age % 5) switch
-                {
-                    0 or 1 or 2 => 0.96f,
-                    3 => 0.45f,
-                    _ => 0.0f
-                };
+                int period = Math.Max(3, _bwFlickerPulsePeriod);
+                int phase = age % period;
+                float weight = period <= 4
+                    ? (phase < 2 ? 0.98f : 0.0f) // Резкое 2-тиковое мигание (2 ON / 2 OFF)!
+                    : phase switch
+                    {
+                        0 or 1 or 2 => 0.96f,
+                        3 => 0.45f,
+                        _ => 0.0f
+                    };
+
                 if (weight > 0.01f)
                 {
-                    float floor = Math.Clamp(_bwFlickerThreshold + 0.08f, 0.18f, 0.40f);
-                    float ceil = Math.Clamp(floor + 0.44f, 0.56f, 0.86f);
+                    float floor = Math.Clamp(_bwFlickerThreshold + 0.06f, 0.14f, 0.40f);
+                    float ceil = Math.Clamp(floor + 0.42f, 0.52f, 0.86f);
                     if (TryRunPass((src, dst) => EffectDrawing.ApplyScreenDuotonePass(
-                        src, dst, Color.Black, Color.White, weight,
-                        shadowFloor: floor, highlightCeil: ceil, edgeAccent: 0.42f)))
+                        src, dst, _bwFlickerBg, _bwFlickerFg, weight,
+                        shadowFloor: floor, highlightCeil: ceil, edgeAccent: 0.44f)))
                     {
                         refugeCrop = Rectangle.Empty;
                     }
                 }
             }
 
-            // 6e. Дуотон-импакт Мины (плавный графический дуотон: блумы, лучи и небо не превращаются в плоские кляксы!)
+            // 6e. Дуотон-импакт Мины
             if (_minaPulseTicks > 0)
             {
                 int age = (_minaShatter ? RubyFlashTicks : 14) - _minaPulseTicks;
