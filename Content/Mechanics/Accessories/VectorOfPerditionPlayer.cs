@@ -114,7 +114,9 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         if (HasFlawlessAdvance)
             return FlawlessAdvanceOmniDashProfile;
 
-        return MinaScenePass.IsPhase2RushActive ? Phase2TemporaryOmniDashProfile : null;
+        return (MinaScenePass.IsPhase2RushActive || MinaScenePass.IsPhase3VoidActive)
+            ? Phase2TemporaryOmniDashProfile
+            : null;
     }
 
     private float EffectiveDashSpeed(VectorDashProfile cfg, bool flawlessAdvance)
@@ -124,10 +126,12 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         return cfg.DashSpeed >= 27f ? cfg.DashSpeed : cfg.DashSpeed * 1.38f;
     }
 
-    private int EffectiveCooldown(int baseCooldown, bool phase2Rush, bool flawlessAdvance, bool whiteTunnel)
+    private int EffectiveCooldown(int baseCooldown, bool phase2Rush, bool phase3Void, bool flawlessAdvance, bool whiteTunnel)
     {
         if (whiteTunnel)
             return Math.Min(baseCooldown, 5);
+        if (phase3Void)
+            return Math.Min(baseCooldown, 10);
         if (flawlessAdvance)
             return Math.Max(7, Math.Min(10, (int)MathF.Round(baseCooldown * 0.40f)));
         return phase2Rush ? Math.Min(baseCooldown, 14) : baseCooldown;
@@ -181,14 +185,26 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         }
 
         bool phase2Rush = MinaScenePass.IsPhase2RushActive;
+        bool phase3Void = MinaScenePass.IsPhase3VoidActive;
         bool whiteTunnel = MinaScenePass.IsWhiteTunnelActive;
         bool flawless = HasFlawlessAdvance;
         var cfg = profile.Dash;
         var vis = profile.Visual;
         float speed = EffectiveDashSpeed(cfg, flawless);
 
+        if ((phase3Void && MinaScenePass.TryGetPhase3VoidBoss(out MinaTheWitchBoss? p3Boss) && p3Boss.IsPhase3PlayerPositionLocked)
+            || (MinaScenePass.TryGetPhase3DesperateBoss(out MinaTheWitchBoss? p3Desp) && p3Desp.IsPhase3DesperateLockingPlayer))
+        {
+            // В реакционных дуэлях 3-й фазы и Desperate физический разгон дэша отключён — ввод перехватывает UniversalDashInput!
+            cooldownTimer = 0;
+            dashTimer = 0;
+            return;
+        }
+
         if (whiteTunnel && cooldownTimer > 5)
             cooldownTimer = 5;
+        else if (phase3Void && cooldownTimer > 10)
+            cooldownTimer = 10;
         else if (flawless && cooldownTimer > 10)
             cooldownTimer = 10;
         else if (phase2Rush && cooldownTimer > 14)
@@ -208,7 +224,7 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
 
         if (!IsDashing && cooldownTimer <= 0 && CanStartDash())
         {
-            Vector2 inputDir = ReadDashInput(cfg.AllowDiagonals || phase2Rush || flawless);
+            Vector2 inputDir = ReadDashInput(cfg.AllowDiagonals || phase2Rush || phase3Void || flawless);
             if (inputDir != Vector2.Zero)
                 StartDash(inputDir, cfg, vis, speed, whiteTunnel);
         }
@@ -244,7 +260,7 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             {
                 Player.velocity = dashDirection * (speed * cfg.ExitVelocityRetention);
                 int baseCd = triggeredVerticalRamThisDash ? cfg.VerticalRamCooldownTicks : cfg.CooldownTicks;
-                cooldownTimer = EffectiveCooldown(baseCd, phase2Rush, flawless, whiteTunnel);
+                cooldownTimer = EffectiveCooldown(baseCd, phase2Rush, phase3Void, flawless, whiteTunnel);
                 if (activeDashUsesHellTrail)
                     trailFadeTimer = TrailFadeDuration;
                 hitNpcIndices.Clear();

@@ -56,6 +56,7 @@ public sealed partial class MinaDashPlayer : ModPlayer
         {
             if (npc.ModNPC is not MinaTheWitchBoss boss) continue;
             if (boss.TryHandlePhase3TransitionDash(Player)) break;
+            if (boss.TryHandlePhase3VoidDash(Player)) break;
             if (boss.TryParryPhase2Dash(Player)) break;
             if (!boss.CanCounter(Player)) continue;
             if (Main.netMode == NetmodeID.SinglePlayer) boss.StartCounter(Player);

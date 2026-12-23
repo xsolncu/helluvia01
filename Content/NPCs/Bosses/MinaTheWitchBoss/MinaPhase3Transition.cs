@@ -662,6 +662,7 @@ public sealed partial class MinaTheWitchBoss
 
         BroadcastLine("The cosmos bends to my axiom now.", Visuals.Palette.AmuletGold);
         TransitionTo(BossPhaseState.Phase3_StarlightCollapse);
+        BeginPhase3Void(target);
     }
 
     // =========================================================================
@@ -1778,19 +1779,6 @@ public sealed partial class MinaTheWitchBoss
         }
 
         return true;
-    }
-
-    // =========================================================================
-    // PHASE 3 PLACEHOLDER COMBAT (до создания новых атак 3-й фазы!)
-    // =========================================================================
-    private void RunPhase3StarlightCollapse(Player target)
-    {
-        if (TickSharpDashEngine(target))
-            return;
-
-        HoverWithPeriodicReposition(target, 340f, 165f, 0.16f, 24f, allowChain: false);
-        if (_stateTimer % 105 == 18)
-            StartSplitBaitDashChain(target, firstWaveFeints: 2, baitPauseTicks: 38, secondWaveFeints: 2, strikesAtEnd: 1);
     }
 
     // =========================================================================

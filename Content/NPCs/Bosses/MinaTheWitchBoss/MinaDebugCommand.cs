@@ -10,13 +10,13 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 /// <summary>
 /// Чат-команда быстрого тестирования:
-/// /minaphase <intro|p1|rush|flawless|stagger|p2|fall|constell|corridor|starfall|wash|tornado|starrain|zambush|cross|rbreak|p3trans|p3act2|p3|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]
+/// /minaphase <intro|p1|rush|flawless|stagger|p2|fall|constell|corridor|starfall|wash|tornado|starrain|zambush|cross|rbreak|p3trans|p3act2|p3|p3a1|p3a2|p3a3|p3a3act2|p3a3r4|p3d1|p3d2|p3d2wormhole|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]
 /// </summary>
 public sealed class MinaDebugCommand : ModCommand
 {
     public override CommandType Type => CommandType.World;
     public override string Command => "minaphase";
-    public override string Usage => "/minaphase <intro|p1|rush|flawless|stagger|p2|fall|constell|corridor|starfall|wash|tornado|starrain|zambush|cross|rbreak|p3trans|p3act2|p3|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]";
+    public override string Usage => "/minaphase <intro|p1|rush|flawless|stagger|p2|fall|constell|corridor|starfall|wash|tornado|starrain|zambush|cross|rbreak|p3trans|p3act2|p3|p3a1|p3a2|p3a3|p3a3act2|p3a3r4|p3d1|p3d2|p3d2wormhole|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]";
     public override string Description => "Spawns (if needed) and tests MinaTheWitchBoss phases, Phase 2 Abyssal Freefall & 3D Rotating Constellations, dash patterns, Flawless Stagger/Buff, or Ruby/Black/White ward mechanics.";
 
     public override void Action(CommandCaller caller, string input, string[] args)
@@ -166,6 +166,70 @@ public sealed class MinaDebugCommand : ModCommand
         {
             boss.DebugStartPhase3Transition(caller.Player, startAtAct2: true);
             caller.Reply("Mina -> Phase 3 Transition Act 2 (Approaching Cosmic Blocks, Molten Planets, Asteroids + Ballistic Mina every 2s)!", Color.OrangeRed);
+            return;
+        }
+
+        if (key is "p3a1" or "p3blitz" or "blitz")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase3_StarlightCollapse, caller.Player, overrideOrbs);
+            boss.BeginPhase3Void(caller.Player, startAtIaijutsu: false);
+            caller.Reply("Mina -> Phase 3 Attack 1 (2x Hyper Blitz, 10-Parry Trial + Flawless 4s Stun)!", Color.Crimson);
+            return;
+        }
+
+        if (key is "p3a2" or "p3duel" or "p3white" or "iaijutsu")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase3_StarlightCollapse, caller.Player, overrideOrbs);
+            boss.BeginPhase3Void(caller.Player, startAtIaijutsu: true);
+            caller.Reply("Mina -> Phase 3 Attack 2 (White-Flash 190ms Reaction Duel, 4 Parries -> 3s Stun)!", Color.White);
+            return;
+        }
+
+        if (key is "p3a3" or "p3clones" or "p3mirage" or "mirage" or "clones")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase3_StarlightCollapse, caller.Player, overrideOrbs);
+            boss.BeginPhase3VoidAtMirage(caller.Player, startAtAct2Shells: false);
+            caller.Reply("Mina -> Phase 3 Attack 3 Act 1 (2 Phantoms + Mina 20%+5% -> 2 Parries -> Act 2 Shell Game)!", Color.Cyan);
+            return;
+        }
+
+        if (key is "p3a3act2" or "p3shells" or "p3cups" or "shells")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase3_StarlightCollapse, caller.Player, overrideOrbs);
+            boss.BeginPhase3VoidAtMirage(caller.Player, startAtAct2Shells: true);
+            caller.Reply("Mina -> Phase 3 Attack 3 Act 2 (Shell Game / 3 Indistinguishable Minas -> Left-to-Right Crimson Strikes)!", Color.Crimson);
+            return;
+        }
+
+        if (key is "p3a3r4" or "p3ambush" or "p3fake")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase3_StarlightCollapse, caller.Player, overrideOrbs);
+            boss.BeginPhase3VoidAtMirage(caller.Player, startAtAct2Shells: true, startShellWins: 3);
+            caller.Reply("Mina -> Phase 3 Attack 3 Act 2 ROUND 4 (+150% Impossible Shuffle -> 550ms Mid-Shuffle Red Cross Ambush)!", Color.OrangeRed);
+            return;
+        }
+
+        if (key is "p3d1" or "p3desp" or "desp" or "gods")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase3Desperate_FinalAxiom, caller.Player, overrideOrbs);
+            boss.BeginPhase3Desperate(caller.Player);
+            caller.Reply("Mina -> Phase 3 DESPERATE Act 1 ('THE GODS ARE WATCHING' Over-HUD -> Sapphire Role Reversal, 5 Strikes)!", Color.DeepSkyBlue);
+            return;
+        }
+
+        if (key is "p3d2" or "p3cosmic" or "p3stars")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase3Desperate_FinalAxiom, caller.Player, overrideOrbs);
+            boss.BeginPhase3DesperateAtStage2(caller.Player, startAtWormhole: false);
+            caller.Reply("Mina -> Phase 3 DESPERATE Act 2 (Black Eyes Flash -> Gargantua Star Chase -> White Glitch Portal -> 3D Wormhole)!", Color.MediumPurple);
+            return;
+        }
+
+        if (key is "p3d2wormhole" or "p3wormhole" or "p3eyes")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase3Desperate_FinalAxiom, caller.Player, overrideOrbs);
+            boss.BeginPhase3DesperateAtStage2(caller.Player, startAtWormhole: true);
+            caller.Reply("Mina -> Phase 3 DESPERATE Act 3 Part 1 (3.0s 3D Black Eyes Wormhole -> Black Glitch Portal)!", Color.White);
             return;
         }
 
@@ -327,5 +391,7 @@ public sealed partial class MinaTheWitchBoss
         TransitionTo(state);
         if (state == BossPhaseState.Phase2Transition_MeditationHell)
             BeginPhase2RushTransition(player);
+        else if (state == BossPhaseState.Phase3_StarlightCollapse)
+            BeginPhase3Void(player);
     }
 }
