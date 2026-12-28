@@ -7,36 +7,30 @@ using Terraria.ModLoader;
 namespace helluvia01.Content.Buffs;
 
 /// <summary>
-/// Дебафф TOXYN — накапливаемое био-токсичное разложение, скейлящееся по ходу всей прогрессии
-/// (Vanilla + Calamity/Infernum + Ragnarok) и разгоняемое будущими аксессуарами, бронёй и перками.
+/// TOXYN — сквозной био-токсичный дебафф с бесконечными независимыми стаками
+/// (каждый стак живёт свой индивидуальный таймер и не продлевает предыдущие).
 /// </summary>
 public sealed class ToxynDebuff : ModBuff
 {
-    public override string Texture => "helluvia01/Content/Buffs/ToxynDebuff";
-
     public override void SetStaticDefaults()
     {
         Main.debuff[Type] = true;
         Main.pvpBuff[Type] = true;
         Main.buffNoSave[Type] = true;
-        BuffID.Sets.LongerExpertDebuff[Type] = true;
-    }
-
-    public override void ModifyBuffText(ref string buffName, ref string tip, ref int rare)
-    {
-        buffName = "TOXYN";
-        tip = "Corroded by compounding bio-toxic venom that scales with progression and TOXYN potency.";
-        rare = ItemRarityID.Lime;
+        BuffID.Sets.LongerExpertDebuff[Type] = false;
     }
 
     public override void Update(NPC npc, ref int buffIndex)
     {
-        if (npc.TryGetGlobalNPC(out ToxynGlobalNPC g))
-            g.HasToxyn = true;
+        // Все независимые стаки, их индивидуальные таймеры, DoT и срез защиты обрабатываются в ToxynGlobalNPC.
     }
 
     public override void Update(Player player, ref int buffIndex)
     {
-        player.GetModPlayer<ToxynPlayer>().AfflictedByToxyn = true;
+        player.GetModPlayer<ToxynPlayer>().HasToxyn = true;
+        player.lifeRegenTime = 0;
+        if (player.lifeRegen > 0)
+            player.lifeRegen = 0;
+        player.lifeRegen -= 16;
     }
 }

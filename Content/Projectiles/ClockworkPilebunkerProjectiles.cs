@@ -64,7 +64,7 @@ public sealed class ClockworkPilebunkerThrustHoldout : ModProjectile
     private const float BaseBeamReachPx = 278f;
 
     private float EffectiveReachPx =>
-        BaseBeamReachPx * (IsOverdriveShot ? 1.50f : 1.00f) * (ComboStep == 2 ? 1.12f : 1.00f);
+        BaseBeamReachPx * (IsOverdriveShot ? 1.65f : 1.00f) * (ComboStep == 2 ? 1.12f : 1.00f);
 
     public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 950;
 
@@ -107,7 +107,7 @@ public sealed class ClockworkPilebunkerThrustHoldout : ModProjectile
 
     public override void ModifyHitNPC(NPC target, ref NPC.HitModifiers modifiers)
     {
-        float mult = (ComboStep == 2 ? 1.42f : 1.00f) * (IsOverdriveShot ? 1.24f : 1.00f);
+        float mult = (ComboStep == 2 ? 1.42f : 1.00f) * (IsOverdriveShot ? 1.25f : 1.00f);
         modifiers.SourceDamage *= mult;
         modifiers.ArmorPenetration += IsOverdriveShot ? 28 : 20;
     }
@@ -369,7 +369,7 @@ public sealed class ClockworkPilebunkerJetHoldout : ModProjectile
     private int _beamTicks;
     private bool _beamFired;
     private bool _beamWasOverdrive;
-    private bool _prevMouseRight = true;
+    private bool _hadOverdriveFlight;
     private int _facing = 1;
     private float _aimAngle;
     private Vector2 _aimDir = Vector2.UnitX;
@@ -444,7 +444,7 @@ public sealed class ClockworkPilebunkerJetHoldout : ModProjectile
     {
         _beamFired = true;
         _beamTicks = 0;
-        _beamWasOverdrive = StartedOverdrive || pb.IsFullChargeOverdrive;
+        _beamWasOverdrive = StartedOverdrive || _hadOverdriveFlight || pb.IsFullChargeOverdrive;
         if (pb.IsFullChargeOverdrive)
             pb.DrainAllOverdrive(); // Выплескиваем весь оставшийся заряд в мега-луч и взрыв!
 
@@ -510,9 +510,12 @@ public sealed class ClockworkPilebunkerJetHoldout : ModProjectile
             _flightTicks++;
             bool turbo = pb.IsFullChargeOverdrive;
 
-            // В Overdrive быстро тратим заряд на реактивное ускорение!
             if (turbo)
-                pb.ConsumeOverdriveCharge(0.011f);
+                _hadOverdriveFlight = true;
+
+            // ПКМ быстро сжигает накопленный заряд в полёте!
+            if (pb.Pressure01 > 0f)
+                pb.BurnJetCharge(turbo ? 0.022f : 0.016f);
 
             if (Projectile.owner == Main.myPlayer)
             {
@@ -524,12 +527,9 @@ public sealed class ClockworkPilebunkerJetHoldout : ModProjectile
                     _aimAngle = _aimDir.ToRotation();
                 }
 
-                // Повторное нажатие ПКМ мгновенно активирует огненный луч и взрыв!
-                bool rmbNow = Main.mouseRight && !Main.mapFullscreen && !owner.mouseInterface;
-                bool secondRmbPressed = rmbNow && !_prevMouseRight && _flightTicks >= MinFlightBeforeFire;
-                _prevMouseRight = rmbNow;
-
-                if (secondRmbPressed || _flightTicks >= MaxFlightTicks)
+                // Отпускание ПКМ (после удержания) мгновенно активирует длинный луч огня и взрыв!
+                bool holdingRmb = Main.mouseRight && !Main.mapFullscreen && !owner.mouseInterface;
+                if ((!holdingRmb && _flightTicks >= MinFlightBeforeFire) || _flightTicks >= MaxFlightTicks)
                 {
                     TriggerFireBeamAndExplosion(owner, pb);
                     return;

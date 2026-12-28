@@ -1,12 +1,12 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using helluvia01.Content.Buffs;
 using helluvia01.Content.Particles;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using ReLogic.Graphics;
 using Terraria;
-using Terraria.Audio;
 using Terraria.GameContent;
 using Terraria.ID;
 using Terraria.ModLoader;
@@ -14,542 +14,334 @@ using Terraria.ModLoader;
 namespace helluvia01.Content.Mechanics;
 
 /// <summary>
-/// Параметры разгона TOXYN на игроке.
-/// Будущие аксессуары, броня, перки и зелья модифицируют эти поля в UpdateAccessory / UpdateEquip / PostUpdateEquips!
+/// Per-player модификаторы TOXYN (для аксессуаров, сетов и перков мода).
 /// </summary>
 public sealed class ToxynPlayer : ModPlayer
 {
-    /// <summary>
-    /// Основной модификатор урона TOXYN (Additive + Multiplicative + Flat).
-    /// Пример для будущего аксессуара: player.GetModPlayer&lt;ToxynPlayer&gt;().ToxynDamage += 0.25f;
-    /// </summary>
-    public StatModifier ToxynDamage = StatModifier.Default;
-
-    /// <summary>Ускорение темпа/мощности тиков TOXYN (1.0 = базово, 1.5 = +50% DPS).</summary>
-    public float ToxynTickRateMultiplier = 1f;
-
-    /// <summary>Множитель длительности накладываемого TOXYN.</summary>
-    public float ToxynDurationMultiplier = 1f;
-
-    /// <summary>Дополнительный потолок стаков TOXYN сверх базовых 10.</summary>
+    public float DamageMultiplier = 1f;
     public int BonusMaxStacks;
-
-    /// <summary>Дополнительные стаки, накладываемые за каждое применение TOXYN.</summary>
-    public int ExtraStacksPerApply;
-
-    /// <summary>Шанс критического импульса TOXYN (0..100, в процентах; 0 = базово выкл., открывается аксессуарами).</summary>
-    public float ToxynCritChance;
-
-    /// <summary>Дополнительный плоский срез защиты врага за КАЖДЫЙ стак TOXYN.</summary>
-    public float ToxynDefenseShredPerStack;
-
-    /// <summary>Если true (от аксессуара/сета), убийство заражённого врага распыляет стаки TOXYN на соседей.</summary>
-    public bool ToxynSpreadOnDeath;
-
-    /// <summary>Радиус распыления TOXYN при смерти цели.</summary>
-    public float ToxynSpreadRadiusPx = 280f;
-
-    /// <summary>Множитель урона при детонации стаков TOXYN (для будущих оружий/аксессуаров).</summary>
-    public float ToxynDetonateBonusMultiplier = 1f;
-
-    /// <summary>Флаг, если сам игрок получил TOXYN (например в PvP).</summary>
-    public bool AfflictedByToxyn;
-
-    public int EffectiveMaxStacks => Math.Clamp(ToxynSystem.BaseMaxStacks + BonusMaxStacks, 1, 100);
+    public float DurationMultiplier = 1f;
+    public int BonusDefenseShred;
+    public float BonusCritChance;
+    public bool CanCrit;
+    public bool HasToxyn;
 
     public override void ResetEffects()
     {
-        ToxynDamage = StatModifier.Default;
-        ToxynTickRateMultiplier = 1f;
-        ToxynDurationMultiplier = 1f;
+        DamageMultiplier = 1f;
         BonusMaxStacks = 0;
-        ExtraStacksPerApply = 0;
-        ToxynCritChance = 0f;
-        ToxynDefenseShredPerStack = 0f;
-        ToxynSpreadOnDeath = false;
-        ToxynSpreadRadiusPx = 280f;
-        ToxynDetonateBonusMultiplier = 1f;
-        AfflictedByToxyn = false;
+        DurationMultiplier = 1f;
+        BonusDefenseShred = 0;
+        BonusCritChance = 0f;
+        CanCrit = false;
+        HasToxyn = false;
     }
 
-    public override void UpdateBadLifeRegen()
-    {
-        if (!AfflictedByToxyn)
-            return;
-
-        if (Player.lifeRegen > 0)
-            Player.lifeRegen = 0;
-        Player.lifeRegenTime = 0;
-        Player.lifeRegen -= 16;
-    }
-
-    /// <summary>
-    /// Считает итоговый множитель урона TOXYN от экипировки игрока:
-    /// 100% от ToxynDamage + 35% от бонусов урона класса (или Generic), чтобы TOXYN всегда рос вместе с билдом.
-    /// </summary>
-    public float ComputePlayerToxynDamageMultiplier(DamageClass? sourceClass = null)
-    {
-        float toxynSpecific = Math.Max(0.25f, ToxynDamage.ApplyTo(1f));
-        DamageClass cls = sourceClass ?? DamageClass.Generic;
-        float classBonus = Math.Max(0f, Player.GetTotalDamage(cls).ApplyTo(1f) - 1f);
-        float inheritedClassMult = 1f + classBonus * 0.35f;
-        return toxynSpecific * inheritedClassMult;
-    }
+    public override void UpdateDead() => ResetEffects();
 }
 
 /// <summary>
-/// Автоматическое масштабирование базовой силы TOXYN по прогрессии мира
-/// (Vanilla + Calamity / Infernum / Ragnarok), чтобы дебафф мог оставаться главным источником урона на любом этапе игры.
-/// Кэшируется раз в 60 тиков (нулевой оверхед на FPS).
-/// </summary>
-public static class ToxynProgression
-{
-    private static ulong _lastEvalTick;
-    private static float _cachedScale = 1f;
-
-    public static float GetWorldScale()
-    {
-        if (_lastEvalTick != 0 && Main.GameUpdateCount - _lastEvalTick < 60)
-            return _cachedScale;
-
-        _lastEvalTick = Main.GameUpdateCount;
-        float scale = 1.00f;
-
-        // Pre-Hardmode
-        if (NPC.downedBoss1 || CalamityBossDowned("desertscourge"))
-            scale = MathF.Max(scale, 1.30f);
-        if (NPC.downedBoss2 || CalamityBossDowned("hivemind") || CalamityBossDowned("perforator"))
-            scale = MathF.Max(scale, 1.75f);
-        if (NPC.downedQueenBee || NPC.downedBoss3 || CalamityBossDowned("slimegod"))
-            scale = MathF.Max(scale, 2.30f);
-
-        // Hardmode
-        if (Main.hardMode)
-            scale = MathF.Max(scale, 3.60f);
-        if (NPC.downedMechBossAny)
-            scale = MathF.Max(scale, 5.10f);
-        if (NPC.downedMechBoss1 && NPC.downedMechBoss2 && NPC.downedMechBoss3)
-            scale = MathF.Max(scale, 6.90f);
-        if (NPC.downedPlantBoss)
-            scale = MathF.Max(scale, 9.40f);
-        if (NPC.downedGolemBoss)
-            scale = MathF.Max(scale, 12.8f);
-        if (NPC.downedAncientCultist || NPC.downedEmpressOfLight || NPC.downedFishron)
-            scale = MathF.Max(scale, 17.5f);
-        if (NPC.downedMoonlord)
-            scale = MathF.Max(scale, 26.5f);
-
-        // Post-Moon Lord (Calamity / Infernum)
-        if (CalamityBossDowned("providence"))
-            scale = MathF.Max(scale, 41.0f);
-        if (CalamityBossDowned("polterghast"))
-            scale = MathF.Max(scale, 58.0f);
-        if (CalamityBossDowned("devourerofgods"))
-            scale = MathF.Max(scale, 84.0f);
-        if (CalamityBossDowned("yharon"))
-            scale = MathF.Max(scale, 120.0f);
-        if (CalamityBossDowned("supremecalamitas") || CalamityBossDowned("exomechs"))
-            scale = MathF.Max(scale, 168.0f);
-
-        _cachedScale = scale;
-        return scale;
-    }
-
-    private static bool CalamityBossDowned(string bossKey)
-    {
-        Mod? cal = MeleeCrossMod.CalamityMod;
-        if (cal == null)
-            return false;
-
-        try
-        {
-            return cal.Call("GetBossDowned", bossKey) is true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-}
-
-/// <summary>
-/// Публичный фасад системы TOXYN: наложение стаков, чтение и детонация для оружий и аксессуаров.
+/// Единая система сквозного био-токсичного дебаффа TOXYN (v2 Rework):
+/// - Бесконечные стаки (нет жёсткого потолка!);
+/// - КАЖДЫЙ стак живёт свой собственный индивидуальный таймер и НЕ продлевает предыдущие стаки;
+/// - Автоскейлинг по всем стадиям мира (Vanilla + Calamity/Infernum Endgame) и срез защиты цели!
 /// </summary>
 public static class ToxynSystem
 {
-    public const int BaseMaxStacks = 10;
-    public const float BaseOneStackDps = 7.5f;         // Pre-Boss 1 стак = 7.5 DPS; 10 стаков = ~44.6 DPS (до скейла игрока!)
-    public const float AdditionalStackStep = 0.55f;    // +55% базы за каждый дополнительный стак
+    public const int BaseMaxStacks = int.MaxValue;
 
-    public static readonly Color DarkVenom = new(14, 34, 18);
-    public static readonly Color EmeraldToxyn = new(42, 224, 114);
-    public static readonly Color AcidLime = new(176, 255, 96);
-    public static readonly Color HotCore = new(242, 255, 214);
+    private static bool TryCalamityDowned(string bossKey)
+    {
+        try
+        {
+            if (ModLoader.TryGetMod("CalamityMod", out Mod cal)
+                && cal.Call("GetBossDowned", bossKey) is bool downed)
+                return downed;
+        }
+        catch
+        {
+            // Игнорируем, если версия Calamity не поддерживает данный строковый ключ
+        }
+        return false;
+    }
 
-    /// <summary>
-    /// Накладывает стаки TOXYN на цель, автоматически подтягивая все бонусы ToxynPlayer и скейл прогрессии.
-    /// </summary>
+    public static float EvaluateWorldProgressionMultiplier()
+    {
+        if (TryCalamityDowned("supremewitchcalamitas") || TryCalamityDowned("exomechs"))
+            return 18.0f;
+        if (TryCalamityDowned("yharon"))
+            return 12.5f;
+        if (TryCalamityDowned("devourerofgods"))
+            return 8.8f;
+        if (TryCalamityDowned("providence"))
+            return 5.8f;
+        if (NPC.downedMoonlord)
+            return 4.2f;
+        if (NPC.downedGolemBoss)
+            return 3.0f;
+        if (NPC.downedPlantBoss)
+            return 2.35f;
+        if (NPC.downedMechBoss1 && NPC.downedMechBoss2 && NPC.downedMechBoss3)
+            return 1.85f;
+        if (NPC.downedMechBossAny)
+            return 1.48f;
+        if (Main.hardMode)
+            return 1.18f;
+        return 0.72f;
+    }
+
+    public static int EvaluateDefenseShred(int stacks, int bonusShred = 0)
+    {
+        if (stacks <= 0)
+            return 0;
+
+        float prog = EvaluateWorldProgressionMultiplier();
+        int baseShred = prog switch
+        {
+            >= 8.0f => 18,
+            >= 4.0f => 14,
+            >= 2.0f => 10,
+            >= 1.1f => 7,
+            _ => 4
+        };
+        // Плавное логарифмически-ограниченное пробитие брони на больших бесконечных стаках
+        int stackBonus = Math.Min(28, (int)MathF.Floor(MathF.Sqrt(stacks) * 2.2f));
+        return baseShred + stackBonus + bonusShred;
+    }
+
     public static void ApplyToxyn(
         NPC target,
-        Player? owner,
+        Player owner,
         int stacks = 1,
-        int durationTicks = 5 * 60,
+        int durationTicks = 6 * 60,
         float weaponPotency = 1.0f,
         DamageClass? sourceClass = null)
     {
         if (!target.active || target.friendly || target.dontTakeDamage || target.life <= 0)
             return;
 
-        int maxStacks = BaseMaxStacks;
-        int addStacks = Math.Max(1, stacks);
-        int finalDuration = Math.Max(60, durationTicks);
-        float playerDamageMult = 1f;
-        float tickRateMult = 1f;
-        float critChance = 0f;
-        float defShredPerStack = 0f;
-        bool spreadOnDeath = false;
-        float spreadRadius = 280f;
-        int ownerIdx = -1;
+        NPC root = target.realLife >= 0 && target.realLife < Main.maxNPCs && Main.npc[target.realLife].active
+            ? Main.npc[target.realLife]
+            : target;
 
-        if (owner != null && owner.active)
-        {
-            ownerIdx = owner.whoAmI;
-            ToxynPlayer tp = owner.GetModPlayer<ToxynPlayer>();
-            maxStacks = tp.EffectiveMaxStacks;
-            addStacks = Math.Max(1, stacks + tp.ExtraStacksPerApply);
-            finalDuration = Math.Max(60, (int)MathF.Round(durationTicks * Math.Clamp(tp.ToxynDurationMultiplier, 0.25f, 5f)));
-            playerDamageMult = tp.ComputePlayerToxynDamageMultiplier(sourceClass);
-            tickRateMult = Math.Clamp(tp.ToxynTickRateMultiplier, 0.25f, 6f);
-            critChance = Math.Clamp(tp.ToxynCritChance, 0f, 100f);
-            defShredPerStack = Math.Max(0f, tp.ToxynDefenseShredPerStack);
-            spreadOnDeath = tp.ToxynSpreadOnDeath;
-            spreadRadius = tp.ToxynSpreadRadiusPx;
-        }
+        if (!root.TryGetGlobalNPC(out ToxynGlobalNPC tox))
+            return;
 
-        target.AddBuff(ModContent.BuffType<ToxynDebuff>(), finalDuration);
+        var tp = owner.GetModPlayer<ToxynPlayer>();
+        int finalDur = Math.Max(60, (int)MathF.Round(durationTicks * tp.DurationMultiplier));
 
-        if (target.TryGetGlobalNPC(out ToxynGlobalNPC g))
-        {
-            g.RegisterApplication(
-                ownerIdx: ownerIdx,
-                addStacks: addStacks,
-                maxStacks: maxStacks,
-                weaponPotency: Math.Max(0.25f, weaponPotency),
-                playerDamageMult: playerDamageMult,
-                tickRateMult: tickRateMult,
-                critChance: critChance,
-                defShredPerStack: defShredPerStack,
-                spreadOnDeath: spreadOnDeath,
-                spreadRadius: spreadRadius
-            );
-        }
-    }
+        DamageClass cls = sourceClass ?? DamageClass.Melee;
+        float classMult = Math.Clamp(owner.GetTotalDamage(cls).ApplyTo(100f) / 100f, 0.75f, 8.0f);
+        float effectivePower = Math.Clamp(weaponPotency, 0.4f, 4.0f) * classMult * tp.DamageMultiplier;
 
-    public static int GetStacks(NPC target)
-    {
-        return target.active && target.HasBuff<ToxynDebuff>() && target.TryGetGlobalNPC(out ToxynGlobalNPC g)
-            ? g.Stacks
-            : 0;
-    }
+        // Добавляем новые индивидуальные стаки, НЕ трогая и НЕ продлевая таймеры старых стаков!
+        tox.AddIndependentStacks(
+            ownerWhoAmI: owner.whoAmI,
+            addStacks: Math.Max(1, stacks),
+            durationTicks: finalDur,
+            effectivePower: effectivePower,
+            bonusShred: tp.BonusDefenseShred
+        );
 
-    /// <summary>
-    /// Детонирует накопленные стаки TOXYN (готовый API для будущих оружий и аксессуаров).
-    /// Возвращает нанесённый урон.
-    /// </summary>
-    public static int DetonateToxyn(
-        NPC target,
-        Player owner,
-        float consumeRatio = 1.0f,
-        float bonusMultiplier = 1.0f)
-    {
-        if (!target.active || target.friendly || target.dontTakeDamage || target.life <= 0)
-            return 0;
-
-        if (!target.HasBuff<ToxynDebuff>() || !target.TryGetGlobalNPC(out ToxynGlobalNPC g) || g.Stacks <= 0)
-            return 0;
-
-        ToxynPlayer tp = owner.GetModPlayer<ToxynPlayer>();
-        float dps = g.ComputeCurrentDps();
-        int burstDamage = Math.Max(1, (int)MathF.Round(dps * 2.25f * bonusMultiplier * tp.ToxynDetonateBonusMultiplier));
-
-        if (owner.whoAmI == Main.myPlayer)
-        {
-            bool crit = tp.ToxynCritChance > 0f && Main.rand.NextFloat(100f) < tp.ToxynCritChance;
-            int hitDir = target.Center.X >= owner.Center.X ? 1 : -1;
-            owner.ApplyDamageToNPC(target, burstDamage, 2.5f, hitDir, crit, DamageClass.Generic);
-        }
-
-        g.ConsumeStacks(consumeRatio, target);
-
-        if (!Main.dedServ)
-        {
-            SoundEngine.PlaySound(SoundID.Item14 with { Pitch = 0.30f, Volume = 0.72f }, target.Center);
-            EffectDrawing.SpawnParallaxNeedleWave(target.Center, 20, 9f, 34f, EmeraldToxyn, AcidLime, 0.89f, 8, 17, 1.30f);
-            ParticleSystem.SpawnBurst(EffectDrawing.BramblethornLeafShardParticle, target.Center, 14, 4f, 15f, 0.75f, 1.45f);
-        }
-
-        return burstDamage;
+        // Обновляем длительность визуального баффа ровно по самому длинному из активных индивидуальных стаков
+        root.AddBuff(ModContent.BuffType<ToxynDebuff>(), Math.Max(2, tox.RemainingTicks));
     }
 }
 
-/// <summary>
-/// Состояние и обработка дебаффа TOXYN на каждом NPC.
-/// </summary>
 public sealed class ToxynGlobalNPC : GlobalNPC
 {
+    private struct StackInstance
+    {
+        public int RemainingTicks;
+        public float Power;
+        public int OwnerWhoAmI;
+        public int BonusShred;
+    }
+
+    private static readonly Color AcidDark = new(14, 24, 8);
+    private static readonly Color AcidLime = new(148, 248, 42);
+    private static readonly Color VenomBright = new(235, 255, 194);
+
     public override bool InstancePerEntity => true;
 
-    public bool HasToxyn;
-    public int Stacks { get; private set; }
-    public int MaxStacks { get; private set; } = ToxynSystem.BaseMaxStacks;
+    private readonly List<StackInstance> _instances = new();
+    private int _dotTickCounter;
 
-    private int _ownerIdx = -1;
-    private float _weaponPotency = 1f;
-    private float _playerDamageMult = 1f;
-    private float _tickRateMult = 1f;
-    private float _critChance;
-    private float _defShredPerStack;
-    private bool _spreadOnDeath;
-    private float _spreadRadius = 280f;
-    private int _critPulseTimer;
-    private int _vfxTimer;
-
-    internal void RegisterApplication(
-        int ownerIdx,
-        int addStacks,
-        int maxStacks,
-        float weaponPotency,
-        float playerDamageMult,
-        float tickRateMult,
-        float critChance,
-        float defShredPerStack,
-        bool spreadOnDeath,
-        float spreadRadius)
+    public int Stacks => _instances.Count;
+    public bool HasToxyn
     {
-        HasToxyn = true;
-        MaxStacks = Math.Max(MaxStacks, maxStacks);
-        Stacks = Math.Clamp(Stacks + addStacks, 1, MaxStacks);
-        _ownerIdx = ownerIdx;
-        _weaponPotency = MathF.Max(_weaponPotency, weaponPotency);
-        _playerDamageMult = MathF.Max(_playerDamageMult, playerDamageMult);
-        _tickRateMult = MathF.Max(_tickRateMult, tickRateMult);
-        _critChance = MathF.Max(_critChance, critChance);
-        _defShredPerStack = MathF.Max(_defShredPerStack, defShredPerStack);
-        _spreadOnDeath |= spreadOnDeath;
-        _spreadRadius = MathF.Max(_spreadRadius, spreadRadius);
+        get => _instances.Count > 0;
+        set { }
+    }
+    public int RemainingTicks { get; private set; }
+    public int OwnerWhoAmI { get; private set; } = -1;
+    public int BonusDefenseShred { get; private set; }
+
+    public int ConsumeAllStacks()
+    {
+        int count = _instances.Count;
+        _instances.Clear();
+        RemainingTicks = 0;
+        BonusDefenseShred = 0;
+        return count;
     }
 
-    internal void ConsumeStacks(float ratio, NPC npc)
+    /// <summary>
+    /// Добавляет указанное число независимых стаков TOXYN (бесконечное накопление, без продления старых стаков).
+    /// </summary>
+    public void AddIndependentStacks(int ownerWhoAmI, int addStacks, int durationTicks, float effectivePower, int bonusShred)
     {
-        int remove = Math.Max(1, (int)MathF.Ceiling(Stacks * Math.Clamp(ratio, 0f, 1f)));
-        Stacks = Math.Max(0, Stacks - remove);
-        if (Stacks <= 0)
+        OwnerWhoAmI = ownerWhoAmI;
+        int dur = Math.Max(1, durationTicks);
+        for (int i = 0; i < addStacks; i++)
         {
-            int idx = npc.FindBuffIndex(ModContent.BuffType<ToxynDebuff>());
-            if (idx >= 0)
-                npc.DelBuff(idx);
-            ClearState();
+            _instances.Add(new StackInstance
+            {
+                RemainingTicks = dur,
+                Power = effectivePower,
+                OwnerWhoAmI = ownerWhoAmI,
+                BonusShred = bonusShred
+            });
         }
-    }
 
-    private void ClearState()
-    {
-        Stacks = 0;
-        MaxStacks = ToxynSystem.BaseMaxStacks;
-        _ownerIdx = -1;
-        _weaponPotency = 1f;
-        _playerDamageMult = 1f;
-        _tickRateMult = 1f;
-        _critChance = 0f;
-        _defShredPerStack = 0f;
-        _spreadOnDeath = false;
-        _spreadRadius = 280f;
-        _critPulseTimer = 0;
-    }
-
-    public float ComputeCurrentDps()
-    {
-        if (Stacks <= 0)
-            return 0f;
-
-        float stackFactor = 1f + (Stacks - 1) * ToxynSystem.AdditionalStackStep;
-        float worldScale = ToxynProgression.GetWorldScale();
-        return ToxynSystem.BaseOneStackDps
-            * stackFactor
-            * worldScale
-            * _weaponPotency
-            * _playerDamageMult
-            * _tickRateMult;
-    }
-
-    public override void ResetEffects(NPC npc)
-    {
-        if (!HasToxyn && !npc.HasBuff<ToxynDebuff>())
-            ClearState();
-
-        HasToxyn = false;
+        if (dur > RemainingTicks)
+            RemainingTicks = dur;
+        if (bonusShred > BonusDefenseShred)
+            BonusDefenseShred = bonusShred;
     }
 
     public override void ModifyIncomingHit(NPC npc, ref NPC.HitModifiers modifiers)
     {
-        if (!HasToxyn || Stacks <= 0)
+        if (_instances.Count <= 0)
             return;
 
-        // Базовая лёгкая коррозия (-1 защита за 3 стака, минимум -1) + бонус от будущих аксессуаров
-        float baseShred = Math.Max(1f, Stacks / 3f);
-        float totalShred = baseShred + Stacks * _defShredPerStack;
-        modifiers.Defense.Flat -= totalShred;
-    }
-
-    public override void UpdateLifeRegen(NPC npc, ref int damage)
-    {
-        if (!HasToxyn || Stacks <= 0)
-            return;
-
-        if (npc.lifeRegen > 0)
-            npc.lifeRegen = 0;
-
-        float dps = ComputeCurrentDps();
-        int regenLoss = Math.Max(8, (int)MathF.Round(dps * 2f));
-        npc.lifeRegen -= regenLoss;
-
-        int popup = Math.Max(4, (int)MathF.Round(dps * 0.25f));
-        if (damage < popup)
-            damage = popup;
+        int shred = ToxynSystem.EvaluateDefenseShred(_instances.Count, BonusDefenseShred);
+        modifiers.Defense.Flat -= shred;
     }
 
     public override void PostAI(NPC npc)
     {
-        if (!HasToxyn || Stacks <= 0)
-            return;
-
-        // Крит-импульсы TOXYN (разблокируются будущими аксессуарами с ToxynCritChance > 0)
-        if (_critChance > 0f && _ownerIdx >= 0 && _ownerIdx < Main.maxPlayers)
+        int count = _instances.Count;
+        if (count <= 0)
         {
-            _critPulseTimer++;
-            if (_critPulseTimer >= 45)
-            {
-                _critPulseTimer = 0;
-                Player owner = Main.player[_ownerIdx];
-                if (owner.active && !owner.dead && owner.whoAmI == Main.myPlayer
-                    && Main.rand.NextFloat(100f) < _critChance)
-                {
-                    int critBurst = Math.Max(1, (int)MathF.Round(ComputeCurrentDps() * 0.85f));
-                    owner.ApplyDamageToNPC(npc, critBurst, 0f, 0, crit: true, DamageClass.Generic);
+            RemainingTicks = 0;
+            BonusDefenseShred = 0;
+            return;
+        }
 
-                    if (!Main.dedServ)
+        // Индивидуально тикаем каждый стак (O(1) swap-remove истёкших, без аллокаций и без продления!)
+        int maxRem = 0;
+        int maxShred = 0;
+        float totalPower = 0f;
+
+        for (int i = _instances.Count - 1; i >= 0; i--)
+        {
+            StackInstance entry = _instances[i];
+            entry.RemainingTicks--;
+            if (entry.RemainingTicks <= 0)
+            {
+                int last = _instances.Count - 1;
+                if (i != last)
+                    _instances[i] = _instances[last];
+                _instances.RemoveAt(last);
+                continue;
+            }
+
+            _instances[i] = entry;
+            if (entry.RemainingTicks > maxRem)
+                maxRem = entry.RemainingTicks;
+            if (entry.BonusShred > maxShred)
+                maxShred = entry.BonusShred;
+            totalPower += entry.Power;
+        }
+
+        RemainingTicks = maxRem;
+        BonusDefenseShred = maxShred;
+
+        int aliveStacks = _instances.Count;
+        if (aliveStacks <= 0)
+        {
+            int buffIdx = npc.FindBuffIndex(ModContent.BuffType<ToxynDebuff>());
+            if (buffIdx >= 0)
+                npc.DelBuff(buffIdx);
+            return;
+        }
+
+        // Тик токсичного урона каждые 15 тиков (4 раза в секунду) — суммирует вклад всех живых индивидуальных стаков!
+        _dotTickCounter++;
+        if (_dotTickCounter >= 15)
+        {
+            _dotTickCounter = 0;
+            float prog = ToxynSystem.EvaluateWorldProgressionMultiplier();
+            float avgPower = totalPower / aliveStacks;
+
+            // Линейно-бесконечный рост с мягким сглаживанием, чтобы 10, 30, 60+ стаков ощутимо разгоняли DoT!
+            float stackFactor = MathF.Pow(aliveStacks, 0.90f);
+            float dps = (11.5f * stackFactor + 14f) * prog * avgPower;
+            int tickDmg = Math.Max(3, (int)MathF.Round(dps * 0.25f));
+
+            if (OwnerWhoAmI >= 0 && OwnerWhoAmI < Main.maxPlayers)
+            {
+                Player owner = Main.player[OwnerWhoAmI];
+                if (owner.active && OwnerWhoAmI == Main.myPlayer)
+                {
+                    var tp = owner.GetModPlayer<ToxynPlayer>();
+                    bool isCrit = tp.CanCrit && Main.rand.NextFloat() < (0.12f + tp.BonusCritChance);
+                    NPC.HitInfo hit = new()
                     {
-                        EffectDrawing.SpawnParallaxNeedleWave(
-                            npc.Center, 10, 6f, 20f, ToxynSystem.EmeraldToxyn, ToxynSystem.AcidLime, 0.89f, 7, 14, 0.95f
-                        );
-                    }
+                        Damage = tickDmg,
+                        Knockback = 0f,
+                        HitDirection = 0,
+                        Crit = isCrit,
+                        DamageType = DamageClass.Melee
+                    };
+                    npc.StrikeNPC(hit, fromNet: false, noPlayerInteraction: false);
+                    if (Main.netMode != NetmodeID.SinglePlayer)
+                        NetMessage.SendStrikeNPC(npc, hit);
                 }
             }
         }
 
-        // Частицы ParticleSystem (без ванильного Dust!)
         if (!Main.dedServ)
         {
-            _vfxTimer++;
-            int emitEvery = Stacks >= 8 ? 3 : (Stacks >= 4 ? 5 : 8);
-            if (_vfxTimer >= emitEvery)
+            Lighting.AddLight(npc.Center, new Vector3(0.45f, 1.05f, 0.22f) * Math.Clamp(0.38f + aliveStacks * 0.025f, 0.38f, 1.25f));
+            int rate = aliveStacks >= 20 ? 3 : 6;
+            if (Main.GameUpdateCount % rate == 0)
             {
-                _vfxTimer = 0;
                 Vector2 pos = npc.position + new Vector2(Main.rand.NextFloat(npc.width), Main.rand.NextFloat(npc.height));
                 ParticleSystem.Spawn(
-                    Main.rand.NextBool(2) ? EffectDrawing.BramblethornSporeNeedleParticle : EffectDrawing.BramblethornLeafShardParticle,
+                    Main.rand.NextBool(2) ? EffectDrawing.SulphurAcidOrbParticle : EffectDrawing.SulphurSawSparkParticle,
                     pos,
-                    new Vector2(Main.rand.NextFloat(-1.1f, 1.1f), Main.rand.NextFloat(-3.4f, -1.2f)),
-                    scaleMult: Main.rand.NextFloat(0.55f, 1.05f),
+                    new Vector2(Main.rand.NextFloat(-1.1f, 1.1f), Main.rand.NextFloat(-3.2f, -0.9f)),
+                    scaleMult: Main.rand.NextFloat(0.55f, 1.10f),
                     lifetimeOverride: 15
                 );
             }
         }
     }
 
-    public override void OnKill(NPC npc)
-    {
-        if (!_spreadOnDeath || Stacks <= 1 || _ownerIdx < 0 || _ownerIdx >= Main.maxPlayers)
-            return;
-
-        Player owner = Main.player[_ownerIdx];
-        if (!owner.active)
-            return;
-
-        int spreadStacks = Math.Max(1, Stacks / 2);
-        float radSq = _spreadRadius * _spreadRadius;
-        bool spreadAny = false;
-
-        for (int i = 0; i < Main.maxNPCs; i++)
-        {
-            NPC other = Main.npc[i];
-            if (!other.active || other.whoAmI == npc.whoAmI || other.friendly || other.dontTakeDamage || other.life <= 0)
-                continue;
-            if (Vector2.DistanceSquared(npc.Center, other.Center) > radSq)
-                continue;
-
-            ToxynSystem.ApplyToxyn(other, owner, stacks: spreadStacks, durationTicks: 5 * 60, weaponPotency: _weaponPotency);
-            spreadAny = true;
-        }
-
-        if (spreadAny && !Main.dedServ)
-        {
-            EffectDrawing.SpawnParallaxNeedleWave(npc.Center, 16, 8f, 28f, ToxynSystem.EmeraldToxyn, ToxynSystem.AcidLime, 0.89f, 8, 16, 1.15f);
-            ParticleSystem.SpawnBurst(EffectDrawing.BramblethornLeafShardParticle, npc.Center, 12, 3.5f, 13f, 0.70f, 1.35f);
-        }
-    }
-
     public override void DrawEffects(NPC npc, ref Color drawColor)
     {
-        if (!HasToxyn || Stacks <= 0)
-            return;
-
-        float ratio = Math.Clamp(Stacks / (float)Math.Max(1, MaxStacks), 0f, 1f);
-        drawColor = Color.Lerp(drawColor, new Color(116, 255, 132), 0.16f + 0.24f * ratio);
-
-        if (!Main.dedServ)
-            Lighting.AddLight(npc.Center, new Vector3(0.18f, 0.72f, 0.30f) * (0.45f + 0.55f * ratio));
+        if (_instances.Count > 0)
+            drawColor = Color.Lerp(drawColor, new Color(156, 255, 86), Math.Clamp(0.16f + _instances.Count * 0.012f, 0.16f, 0.42f));
     }
 
     public override void PostDraw(NPC npc, SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
     {
-        if (Main.dedServ || !HasToxyn || Stacks <= 0)
+        int s = _instances.Count;
+        if (Main.dedServ || s <= 0 || OwnerWhoAmI != Main.myPlayer)
             return;
 
-        float ratio = Math.Clamp(Stacks / (float)Math.Max(1, MaxStacks), 0f, 1f);
-        float time = Main.GlobalTimeWrappedHourly;
-
-        // На высоких стаках (>= 5) — мягкий токсичный вихрь вокруг цели
-        if (Stacks >= 5)
-        {
-            EffectDrawing.Draw3DGyroscopeQuad(
-                spriteBatch,
-                EffectDrawing.SoftShockwaveRing,
-                npc.Center,
-                radiusPx: Math.Clamp(Math.Max(npc.width, npc.height) * 0.65f, 26f, 88f),
-                spinZ: time * 3.2f,
-                pitchX: 1.18f,
-                yawY: 0f,
-                rollAfterZ: 0f,
-                tint: ToxynSystem.EmeraldToxyn * (0.45f * ratio),
-                additive: true
-            );
-        }
-
-        // Компактный, читаемый счётчик стаков TOXYN над целью ("×N")
-        string label = $"×{Stacks}";
+        string label = $"TOXYN×{s}";
         DynamicSpriteFont font = FontAssets.MouseText.Value;
         Vector2 textSize = font.MeasureString(label);
-        Vector2 badgePos = npc.Top - screenPos + new Vector2(0f, -18f);
-        float scale = Stacks >= MaxStacks ? 0.86f : 0.76f;
         Vector2 origin = textSize * 0.5f;
+        Vector2 badgePos = npc.Top - screenPos + new Vector2(0f, -42f);
+        float pulse = 0.5f + 0.5f * MathF.Sin(Main.GlobalTimeWrappedHourly * 10f);
+        Color textCol = s >= 25 ? Color.Lerp(AcidLime, VenomBright, pulse) : AcidLime;
+        float scale = s >= 25 ? 0.86f : 0.76f;
 
-        Color textCol = Color.Lerp(ToxynSystem.EmeraldToxyn, ToxynSystem.AcidLime, ratio);
-        if (Stacks >= MaxStacks)
-            textCol = Color.Lerp(ToxynSystem.AcidLime, ToxynSystem.HotCore, 0.5f + 0.5f * MathF.Sin(time * 10f));
-
-        // Тёмная 4-сторонняя обводка + яркий токсичный шрифт
-        Color outline = new(8, 18, 10, 225);
+        Color outline = new(8, 18, 4, 235);
         spriteBatch.DrawString(font, label, badgePos + new Vector2(-1.5f, 0f), outline, 0f, origin, scale, SpriteEffects.None, 0f);
         spriteBatch.DrawString(font, label, badgePos + new Vector2(1.5f, 0f), outline, 0f, origin, scale, SpriteEffects.None, 0f);
         spriteBatch.DrawString(font, label, badgePos + new Vector2(0f, -1.5f), outline, 0f, origin, scale, SpriteEffects.None, 0f);
@@ -559,27 +351,25 @@ public sealed class ToxynGlobalNPC : GlobalNPC
 }
 
 /// <summary>
-/// Переиспользуемый слой IMeleeSwingLayer для MeleeWeaponProfile.VfxLayers:
-/// накладывает TOXYN при попадании (с поддержкой бонусных стаков на финишере комбо).
+/// Переиспользуемый слой IMeleeSwingLayer для наложения TOXYN через MeleeWeaponProfile!
 /// </summary>
 public sealed record ApplyToxynOnHitLayer(
     int Stacks = 1,
-    int DurationTicks = 5 * 60,
+    int DurationTicks = 6 * 60,
     float Potency = 1.0f,
     int FinisherBonusStacks = 1
 ) : IMeleeSwingLayer
 {
     public void OnHit(in MeleeSwingContext ctx, NPC target, NPC.HitInfo hit, int damageDone)
     {
-        int count = Stacks + (ctx.IsFinisher ? FinisherBonusStacks : 0);
-        float pot = ctx.IsFinisher ? Potency * 1.12f : Potency;
+        int totalStacks = Stacks + (ctx.IsFinisher ? FinisherBonusStacks : 0);
         ToxynSystem.ApplyToxyn(
-            target: target,
-            owner: ctx.Owner,
-            stacks: count,
+            target,
+            ctx.Owner,
+            stacks: totalStacks,
             durationTicks: DurationTicks,
-            weaponPotency: pot,
-            sourceClass: DamageClass.Melee
+            weaponPotency: Potency,
+            sourceClass: ctx.Projectile.DamageType
         );
     }
 }

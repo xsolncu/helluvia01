@@ -27,6 +27,8 @@ namespace helluvia01.Content.Items.Weapons.Melee;
 public sealed class ClockworkPilebunkerPlayer : ModPlayer
 {
     public const int HitsForFullCharge = 10;
+    public const int OverdriveLmbStrikes = 15;
+    public const float OverdriveDrainPerLmb = 1f / OverdriveLmbStrikes; // Заряд тратится за 15 ударов!
     public const float ChargePerHit = 1f / HitsForFullCharge; // Ровно 10 ударов = 100%!
     public const int DecayDelayTicks = 270; // 4.5 сек без ударов -> постепенный сброс давления вне Overdrive
 
@@ -74,6 +76,19 @@ public sealed class ClockworkPilebunkerPlayer : ModPlayer
             IsFullChargeOverdrive = false;
         }
         return true;
+    }
+
+    public void BurnJetCharge(float amount)
+    {
+        if (Pressure01 <= 0f)
+            return;
+
+        Pressure01 = MathF.Max(0f, Pressure01 - amount);
+        if (Pressure01 <= 0.001f)
+        {
+            Pressure01 = 0f;
+            IsFullChargeOverdrive = false;
+        }
     }
 
     public void DrainAllOverdrive()
@@ -272,10 +287,10 @@ public sealed class ClockworkPilebunker : CustomMeleeWeapon
             Entries: new TooltipEntry[]
             {
                 TooltipEntry.Ability("LMB — Hydraulic Piston Strikes & 10-Hit Full Charge (+20 Armor Pen)", SteamAmber),
-                TooltipEntry.Text("Drives pressurized fire-steam pikes forward (~278px), building [c/FFA42A:Full Charge in 10 hits].\nAt [c/FFECAA:Full Charge Overdrive:] beam length [c/FFA42A:+50%] (~417px) and attack speed [c/FFECAA:+25%], draining charge per strike."),
+                TooltipEntry.Text("Drives pressurized fire-steam pikes forward (~278px), building [c/FFA42A:Full Charge in 10 hits].\nAt [c/FFECAA:Full Charge Overdrive (15 strikes):] [c/FFA42A:+25% damage], [c/FFECAA:+25% attack speed], and [c/FFA42A:+65% beam length]."),
 
-                TooltipEntry.Ability("RMB (5.5s CD) — Furnace Jet Flight -> 2nd RMB Fire Beam & Blast", FurnaceOrange),
-                TooltipEntry.Text("Blasts roaring flame from the rear nozzle to accelerate and fly toward your cursor.\nPress [c/FFECAA:RMB again] to unleash a [c/FFA42A:long fire beam & blast]. At Full Charge: flies much faster\n(rapidly draining charge) and fires a [c/FFECAA:colossal superheated beam & detonation]."),
+                TooltipEntry.Ability("RMB (Hold -> Release • 5.5s CD) — Furnace Jet Flight & Release Blast", FurnaceOrange),
+                TooltipEntry.Text("Hold RMB to blast roaring flame from the rear and fly toward your cursor (rapidly burning charge).\n[c/FFECAA:Release RMB] to unleash a [c/FFA42A:long fire beam & blast]—massively stronger and longer at Full Charge."),
 
                 TooltipEntry.Quote(
                     "«Ten strikes to redline the boiler—then ride the exhaust straight through the furnace.»"
@@ -340,8 +355,8 @@ public sealed class ClockworkPilebunker : CustomMeleeWeapon
             return false;
         }
 
-        // В Full Charge Overdrive расходуем 10% заряда за удар, получая +50% длины луча и +25% скорости атаки!
-        bool empoweredLmb = pbPlayer.ConsumeOverdriveCharge(0.10f);
+        // В Full Charge Overdrive заряд тратится за 15 ударов (+25% урона, +25% скорости атаки, +65% длины луча)!
+        bool empoweredLmb = pbPlayer.ConsumeOverdriveCharge(ClockworkPilebunkerPlayer.OverdriveDrainPerLmb);
 
         int duration = Math.Max(8, player.itemAnimationMax);
         int step = comboPlayer.AdvanceCustomCombo(

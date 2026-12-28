@@ -6,7 +6,9 @@ using helluvia01.Content.Projectiles;
 using helluvia01.Content.UI;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using ReLogic.Graphics;
 using Terraria;
+using Terraria.Audio;
 using Terraria.DataStructures;
 using Terraria.GameContent;
 using Terraria.ID;
@@ -15,18 +17,61 @@ using Terraria.ModLoader;
 namespace helluvia01.Content.Items.Weapons.Melee;
 
 /// <summary>
-/// Гарантирует, что заряд ПКМ MonolithFistGauntlets перезаряжается СТРОГО когда оружие в руках игрока.
-/// Когда игрок убирает кастеты из рук, таймер перезарядки и кулдауна замораживается до возврата в руки!
+/// Управляет системами MonolithFistGauntlets:
+/// 1) Гарантирует, что заряд ПКМ перезаряжается СТРОГО когда кастеты в руках игрока (заморозка при свапе);
+/// 2) Накапливает до 10 стаков импульса с каждым попаданием (+10% дальности поражения и +3% шанса крита за стак:
+///    до +100% дальности и +30% крита на 10 стаках!).
 /// </summary>
 public sealed class MonolithHeldChargeGuardPlayer : ModPlayer
 {
+    public const int MaxMomentumStacks = 10;
+    public const float ReachBonusPerStack = 0.10f; // +10% дальности за стак (до +100% на 10 стаках!)
+    public const int CritBonusPerStack = 3;        // +3% шанса крита за стак (до +30% на 10 стаках!)
+    public const int StackDecayTicks = 8 * 60;     // 8 секунд без попаданий до сброса стаков
+
     private bool _hasSnapshot;
     private int _frozenCharges;
     private int _frozenRechargeTimer;
     private int _frozenCooldownTimer;
 
+    public int MomentumStacks { get; private set; }
+    private int _stackDecayTimer;
+
+    public float ReachMultiplier => 1f + MomentumStacks * ReachBonusPerStack;
+    public int BonusCritChance => MomentumStacks * CritBonusPerStack;
+    public float StackRatio => Math.Clamp(MomentumStacks / (float)MaxMomentumStacks, 0f, 1f);
+
+    public void RegisterPunchHit()
+    {
+        bool reachedMaxNow = MomentumStacks < MaxMomentumStacks && MomentumStacks + 1 == MaxMomentumStacks;
+        if (MomentumStacks < MaxMomentumStacks)
+            MomentumStacks++;
+        _stackDecayTimer = StackDecayTicks;
+
+        if (reachedMaxNow && !Main.dedServ)
+        {
+            SoundEngine.PlaySound(SoundID.Item29 with { Pitch = 0.42f, Volume = 0.78f }, Player.MountedCenter);
+            EffectDrawing.SpawnParallaxNeedleWave(Player.MountedCenter, 16, 9f, 30f, new Color(46, 206, 255), new Color(236, 253, 255), 0.89f, 7, 14, 1.18f);
+            if (Player.whoAmI == Main.myPlayer)
+                CombatText.NewText(Player.Hitbox, new Color(96, 234, 255), "MONOLITH ×10 MAX!", dramatic: true);
+        }
+    }
+
+    public override void ModifyWeaponCrit(Item item, ref float crit)
+    {
+        if (MomentumStacks > 0 && item.type == ModContent.ItemType<MonolithFistGauntlets>())
+            crit += BonusCritChance;
+    }
+
     public override void PostUpdate()
     {
+        if (_stackDecayTimer > 0)
+        {
+            _stackDecayTimer--;
+            if (_stackDecayTimer == 0)
+                MomentumStacks = 0;
+        }
+
         int itemType = ModContent.ItemType<MonolithFistGauntlets>();
         if (ModContent.GetModItem(itemType) is not MonolithFistGauntlets modItem || modItem.Profile.Charges is not { } cfg)
             return;
@@ -76,8 +121,73 @@ public sealed class MonolithHeldChargeGuardPlayer : ModPlayer
         }
     }
 
-    public override void UpdateDead() => _hasSnapshot = false;
-    public override void OnEnterWorld() => _hasSnapshot = false;
+    public override void UpdateDead()
+    {
+        _hasSnapshot = false;
+        MomentumStacks = 0;
+        _stackDecayTimer = 0;
+    }
+
+    public override void OnEnterWorld() => UpdateDead();
+}
+
+/// <summary>
+/// Индикатор стаков импульса Monolith Fist Gauntlets (0..10: до +100% дальности и +30% крита) под локальным игроком.
+/// </summary>
+public sealed class MonolithGauntletHudOverlay : ModSystem
+{
+    private static readonly Color GraniteSlate = new(14, 22, 42);
+    private static readonly Color ElectricCyan = new(46, 206, 255);
+    private static readonly Color RuneBronze = new(232, 178, 92);
+    private static readonly Color CoreWhite = new(236, 253, 255);
+
+    public override void PostDrawTiles()
+    {
+        if (Main.dedServ)
+            return;
+
+        Player p = Main.LocalPlayer;
+        if (p == null || !p.active || p.dead || p.HeldItem.type != ModContent.ItemType<MonolithFistGauntlets>())
+            return;
+
+        // Во время удержания ПКМ-полёта под игроком рисуется полоска заряда полёта — не перекрываем её
+        if (p.ownedProjectileCounts[ModContent.ProjectileType<MonolithThrustFlightHoldout>()] > 0)
+            return;
+
+        var mp = p.GetModPlayer<MonolithHeldChargeGuardPlayer>();
+        if (mp.MomentumStacks <= 0)
+            return;
+
+        SpriteBatch sb = Main.spriteBatch;
+        sb.Begin(
+            SpriteSortMode.Deferred,
+            BlendState.AlphaBlend,
+            SamplerState.LinearClamp,
+            DepthStencilState.None,
+            Main.Rasterizer,
+            null,
+            Main.GameViewMatrix.TransformationMatrix
+        );
+
+        bool atMax = mp.MomentumStacks >= MonolithHeldChargeGuardPlayer.MaxMomentumStacks;
+        EffectDrawing.DrawMeleeChargeBar(
+            sb, p.Bottom + new Vector2(0f, 18f), mp.StackRatio,
+            widthPx: 72f, darkColor: GraniteSlate,
+            fillColor: atMax ? CoreWhite : ElectricCyan,
+            coreColor: CoreWhite
+        );
+
+        int reachPct = mp.MomentumStacks * 10;
+        int critPct = mp.BonusCritChance;
+        string label = $"MONOLITH ×{mp.MomentumStacks} (+{reachPct}% REACH • +{critPct}% CRIT)";
+        DynamicSpriteFont font = FontAssets.MouseText.Value;
+        Vector2 orig = font.MeasureString(label) * 0.5f;
+        Vector2 txtPos = p.Bottom + new Vector2(0f, 32f) - Main.screenPosition;
+        sb.DrawString(font, label, txtPos + new Vector2(1.3f, 1.3f), Color.Black, 0f, orig, 0.62f, SpriteEffects.None, 0f);
+        sb.DrawString(font, label, txtPos, atMax ? RuneBronze : ElectricCyan, 0f, orig, 0.62f, SpriteEffects.None, 0f);
+
+        sb.End();
+    }
 }
 
 internal static class MonolithIdleHelper
@@ -125,8 +235,11 @@ public sealed class MonolithGauntletBackIdleLayer : PlayerDrawLayer
         Vector2 pos = p.MountedCenter + new Vector2(p.direction * 8f, 2f) - Main.screenPosition;
         float rot = angle + (flip ? tipAngle : -tipAngle);
 
+        var mp = p.GetModPlayer<MonolithHeldChargeGuardPlayer>();
+        float glowBoost = 1.30f + mp.StackRatio * 0.65f;
+
         drawInfo.DrawDataCache.Add(new DrawData(tex, pos, null, drawInfo.colorArmorBody * 0.90f, rot, origin, scale, fx, 0));
-        drawInfo.DrawDataCache.Add(new DrawData(glowTex, pos, null, EffectDrawing.Emission(GraniteCyan, 1.30f), rot, origin, scale, fx, 0));
+        drawInfo.DrawDataCache.Add(new DrawData(glowTex, pos, null, EffectDrawing.Emission(GraniteCyan, glowBoost), rot, origin, scale, fx, 0));
     }
 }
 
@@ -157,8 +270,11 @@ public sealed class MonolithGauntletFrontIdleLayer : PlayerDrawLayer
         Vector2 pos = p.MountedCenter + new Vector2(-p.direction * 4f, 6f) - Main.screenPosition;
         float rot = angle + (flip ? tipAngle : -tipAngle);
 
+        var mp = p.GetModPlayer<MonolithHeldChargeGuardPlayer>();
+        float glowBoost = 1.45f + mp.StackRatio * 0.75f;
+
         drawInfo.DrawDataCache.Add(new DrawData(tex, pos, null, drawInfo.colorArmorBody, rot, origin, scale, fx, 0));
-        drawInfo.DrawDataCache.Add(new DrawData(glowTex, pos, null, EffectDrawing.Emission(GraniteCyan, 1.45f), rot, origin, scale, fx, 0));
+        drawInfo.DrawDataCache.Add(new DrawData(glowTex, pos, null, EffectDrawing.Emission(GraniteCyan, glowBoost), rot, origin, scale, fx, 0));
     }
 }
 
@@ -235,14 +351,14 @@ public sealed class MonolithFistGauntlets : CustomMeleeWeapon
             BobAmplitude: 0.72f,
             EmberCount: 14,
             ShowDivider: true,
-            DividerWidth: 495f,
+            DividerWidth: 515f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — Alternating Left/Right Granite Energy Punches", ElectricCyan),
-                TooltipEntry.Text("Alternates heavy left and right gauntlet punches, blasting a pressurized volumetric\n[c/2ECEFF:granite energy blade] forward (~322px) while a recoil shockwave slams back into you."),
+                TooltipEntry.Ability("LMB — Escalating Granite Energy Punches (Up to 10 Stacks)", ElectricCyan),
+                TooltipEntry.Text("Alternates heavy left and right gauntlet punches, blasting a pressurized volumetric\n[c/2ECEFF:granite energy blade] forward (~322px base). Each hit stacks up to [c/E8FCFF:10x] (8s):\n[c/2ECEFF:+10% attack reach] and [c/E8B25C:+3% critical chance] per stack (up to [c/E8FCFF:+100% reach & +30% crit])."),
 
-                TooltipEntry.Ability("RMB (7s CD • Recharges Only While Held) — 2.15s Monolith Jet Flight", RuneBronze),
-                TooltipEntry.Text("Propels you toward your cursor for [c/E8FCFF:2.15s] on a jet of granite energy, finishing\nwith a devastating forward blow ([c/2ECEFF:620% Crit]) that blasts you safely backward."),
+                TooltipEntry.Ability("RMB (Hold -> Release • 7s CD While Held) — Monolith Jet & Release Blast", RuneBronze),
+                TooltipEntry.Text("Hold [c/E8FCFF:RMB] to fly toward your cursor on a granite energy jet (up to [c/E8FCFF:2.15s]).\n[c/2ECEFF:Release RMB] at any moment to detonate a devastating forward blast (up to [c/2ECEFF:620% Crit]) and recoil safely back!"),
 
                 TooltipEntry.Quote(
                     "«Every knuckle carries the weight of a falling obelisk—and the recoil to prove it.»"

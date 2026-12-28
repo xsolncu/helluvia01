@@ -34,11 +34,15 @@ public sealed class MonolithPunchHoldout : ModProjectile
     private Vector2 _aimDir = Vector2.UnitX;
     private Vector2 _punchImpactWorld;
     private bool _burstTriggered;
+    private bool _stackedThisPunch;
+    private float _reachMult = 1f;
 
-    private const float FistScale = 0.188f;          // -25% размера спрайта (0.25f -> 0.188f)
-    private const float EnergyBladeReachPx = 322f;   // +20% дальности выпада (268f -> 322f)
+    private const float FistScale = 0.188f; // -25% размера спрайта (0.25f -> 0.188f)
+    private const float BaseEnergyBladeReachPx = 322f;
 
-    public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 850;
+    private float EffectiveReachPx => BaseEnergyBladeReachPx * _reachMult;
+
+    public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 1350;
 
     public override void SetDefaults()
     {
@@ -67,7 +71,7 @@ public sealed class MonolithPunchHoldout : ModProjectile
     {
         Player owner = Main.player[Projectile.owner];
         Vector2 start = owner.MountedCenter - _aimDir * 10f;
-        Vector2 end = owner.MountedCenter + _aimDir * EnergyBladeReachPx;
+        Vector2 end = owner.MountedCenter + _aimDir * EffectiveReachPx;
         float contact = 0f;
         return Collision.CheckAABBvLineCollision(targetHitbox.TopLeft(), targetHitbox.Size(), start, end, 76f, ref contact);
     }
@@ -83,6 +87,13 @@ public sealed class MonolithPunchHoldout : ModProjectile
 
     public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone)
     {
+        Player owner = Main.player[Projectile.owner];
+        if (!_stackedThisPunch && owner.active)
+        {
+            _stackedThisPunch = true;
+            owner.GetModPlayer<MonolithHeldChargeGuardPlayer>().RegisterPunchHit();
+        }
+
         MeleeHitEffects.OnHit(Projectile, target, hit, ItemType);
         if (!Main.dedServ)
         {
@@ -103,16 +114,43 @@ public sealed class MonolithPunchHoldout : ModProjectile
             return;
         }
 
+        // Мгновенный срыв удара в удержание ПКМ-полёта, если заряд готов и игрок зажал ПКМ!
+        if (_age >= 2 && Projectile.owner == Main.myPlayer && Main.mouseRight && !Main.mapFullscreen && !owner.mouseInterface)
+        {
+            if (ModContent.GetModItem(ItemType) is MonolithFistGauntlets gauntlets && gauntlets.Profile.Charges is { } cfg)
+            {
+                var cp = owner.GetModPlayer<ItemChargePlayer>();
+                if (cp.CanUse(owner.HeldItem, cfg) && cp.TryConsume(owner.HeldItem, cfg))
+                {
+                    owner.GetModPlayer<MeleeComboPlayer>().ResetCombo();
+                    Vector2 rmbAim = (Main.MouseWorld - owner.MountedCenter).SafeNormalize(Vector2.UnitX * owner.direction);
+                    Projectile.NewProjectile(
+                        Projectile.GetSource_FromThis(),
+                        owner.MountedCenter,
+                        rmbAim,
+                        ModContent.ProjectileType<MonolithThrustFlightHoldout>(),
+                        Projectile.damage,
+                        Projectile.knockBack * 1.85f,
+                        Projectile.owner,
+                        ai0: ItemType
+                    );
+                    Projectile.Kill();
+                    return;
+                }
+            }
+        }
+
         if (_age == 0)
         {
             _aimDir = Projectile.velocity.SafeNormalize(Vector2.UnitX * owner.direction);
             _aimAngle = _aimDir.ToRotation();
             _facing = _aimDir.X >= 0f ? 1 : -1;
+            _reachMult = owner.GetModPlayer<MonolithHeldChargeGuardPlayer>().ReachMultiplier;
             Projectile.timeLeft = DurationTicks;
 
             if (!Main.dedServ)
             {
-                float pitch = IsRightHand ? -0.14f : -0.26f;
+                float pitch = (IsRightHand ? -0.14f : -0.26f) + (_reachMult - 1f) * 0.14f;
                 SoundEngine.PlaySound(SoundID.Item71 with { Pitch = pitch, Volume = 0.88f }, owner.MountedCenter);
             }
         }
@@ -124,7 +162,7 @@ public sealed class MonolithPunchHoldout : ModProjectile
         owner.itemTime = 2;
         owner.itemAnimation = 2;
 
-        // Гораздо более мягкий, контролируемый микро-шаг вперёд (~9px вместо 58px!)
+        // Мягкий, контролируемый микро-шаг вперёд (~9px)
         if (_age <= 3)
         {
             Vector2 step = _aimDir * 3.0f;
@@ -169,9 +207,9 @@ public sealed class MonolithPunchHoldout : ModProjectile
                     _punchImpactWorld, 14, 9f, 30f, ElectricCyan, CoreWhite, 0.89f, 7, 14, 1.15f,
                     coneAngle: _aimAngle + MathHelper.Pi, coneSpread: 1.05f
                 );
-                // Плотный выброс искр вперёд из начала лазера
+                // Плотный выброс искр вперёд из начала лазера (усиливается со стаками!)
                 EffectDrawing.SpawnParallaxNeedleWave(
-                    _punchImpactWorld, 12, 11f, 34f, ElectricCyan, CoreWhite, 0.89f, 7, 15, 1.22f,
+                    _punchImpactWorld, 12, 11f, 34f * MathHelper.Lerp(1f, 1.35f, _reachMult - 1f), ElectricCyan, CoreWhite, 0.89f, 7, 15, 1.22f,
                     coneAngle: _aimAngle, coneSpread: 0.65f
                 );
                 ParticleSystem.SpawnBurst(EffectDrawing.MonolithCyanNeedleParticle, _punchImpactWorld + _aimDir * 44f, 10, 6f, 20f, 0.72f, 1.32f);
@@ -204,14 +242,14 @@ public sealed class MonolithPunchHoldout : ModProjectile
         float time = Main.GlobalTimeWrappedHourly;
         float snap = MathF.Floor(time * 26f);
 
-        // 1. ОБЪЁМНЫЙ, МОЩНЫЙ ГРАНИТНЫЙ ЛАЗЕР-ЛЕЗВИЕ С ВЗРЫВНЫМ СОПЛОМ В НАЧАЛЕ (У КОСТЯШЕК!)
+        // 1. ОБЪЁМНЫЙ, МОЩНЫЙ ГРАНИТНЫЙ ЛАЗЕР-ЛЕЗВИЕ (дальность растёт на +10% за стак до +100%!)
         if (_age >= 2)
         {
             float bladeT = MathHelper.Clamp((_age - 2) / (float)Math.Max(1, DurationTicks - 2), 0f, 1f);
             float bladeFade = 1f - bladeT * bladeT;
             float bladeExpand = 1f - MathF.Pow(1f - Math.Min(1f, bladeT * 2.3f), 2.6f);
             float muzzleOff = 34f;
-            float curLen = MathHelper.Lerp(135f, EnergyBladeReachPx, bladeExpand);
+            float curLen = MathHelper.Lerp(135f * _reachMult, EffectiveReachPx, bladeExpand);
             float beamLen = MathF.Max(80f, curLen - muzzleOff);
 
             Vector2 muzzleWorld = owner.MountedCenter + _aimDir * muzzleOff;
@@ -219,7 +257,7 @@ public sealed class MonolithPunchHoldout : ModProjectile
             Vector2 bladeCenter = Vector2.Lerp(muzzleWorld, tipWorld, 0.50f);
             Vector2 baseFocusCenter = Vector2.Lerp(muzzleWorld, tipWorld, 0.24f);
 
-            // 1А. Внешняя объёмная бушующая оболочка лазера (LiquidFlameArc.fx — густой сапфирово-циановый объём!)
+            // 1А. Внешняя объёмная бушующая оболочка лазера (LiquidFlameArc.fx)
             EffectDrawing.DrawLiquidElementArc(
                 Main.spriteBatch,
                 worldCenter: bladeCenter,
@@ -233,7 +271,7 @@ public sealed class MonolithPunchHoldout : ModProjectile
                 coreColor: ElectricCyan,
                 flowSpeed: 12.0f,
                 turbulence: 1.25f,
-                heat: 0.52f
+                heat: 0.52f + (_reachMult - 1f) * 0.28f
             );
 
             // 1Б. Кристаллическое граненое ядро-лезвие (ArcanePrismSlash.fx)
@@ -259,7 +297,6 @@ public sealed class MonolithPunchHoldout : ModProjectile
             Vector2 dOrig = diamond.Size() * 0.5f;
             Vector2 sOrig = star.Size() * 0.5f;
 
-            // Плотный конус давления в первой половине лазера
             Main.spriteBatch.Draw(diamond, baseFocusCenter - Main.screenPosition, null,
                 EffectDrawing.Emission(ElectricCyan, 0.88f * bladeFade),
                 _aimAngle, dOrig, new Vector2((beamLen * 0.64f) / diamond.Width, (66f * bladeFade) / diamond.Height), SpriteEffects.None, 0f);
@@ -267,7 +304,6 @@ public sealed class MonolithPunchHoldout : ModProjectile
                 EffectDrawing.Emission(CoreWhite, 0.96f * bladeFade),
                 _aimAngle, dOrig, new Vector2((beamLen * 0.52f) / diamond.Width, (24f * bladeFade) / diamond.Height), SpriteEffects.None, 0f);
 
-            // Сквозной раскалённый стержень до самого острия
             Main.spriteBatch.Draw(star, bladeCenter - Main.screenPosition, null,
                 EffectDrawing.Emission(ElectricCyan, 0.92f * bladeFade),
                 _aimAngle, sOrig, new Vector2((beamLen * 1.02f) / star.Width, (22f * bladeFade) / star.Height), SpriteEffects.None, 0f);
@@ -275,7 +311,6 @@ public sealed class MonolithPunchHoldout : ModProjectile
                 EffectDrawing.Emission(CoreWhite, 0.98f * bladeFade),
                 _aimAngle, sOrig, new Vector2((beamLen * 0.96f) / star.Width, (8.5f * bladeFade) / star.Height), SpriteEffects.None, 0f);
 
-            // Лучевая вспышка-эмиттер и фокусирующая 3D-линза прямо в начале лазера!
             EffectDrawing.DrawSapphireRays(
                 Main.spriteBatch,
                 muzzleWorld - Main.screenPosition,
@@ -315,13 +350,13 @@ public sealed class MonolithPunchHoldout : ModProjectile
                 additive: true
             );
 
-            // Две трещащие гранитные молнии вдоль всего объёма лазера
             Vector2 perp = new(-_aimDir.Y, _aimDir.X);
+            int boltSegs = Math.Clamp((int)MathF.Round(8f * _reachMult), 8, 14);
             EffectDrawing.DrawPureWhiteStormLightning(
                 Main.spriteBatch,
                 muzzleWorld - Main.screenPosition,
                 tipWorld - Main.screenPosition,
-                segments: 8,
+                segments: boltSegs,
                 jagAmplitude: 18f,
                 thickness: 3.6f * bladeFade,
                 outerGlowColor: ElectricCyan,
@@ -381,21 +416,27 @@ public sealed class MonolithPunchHoldout : ModProjectile
         Vector2 screenPos = Projectile.Center - Main.screenPosition;
 
         Main.EntitySpriteDraw(tex, screenPos, null, lightColor, drawRot, origin, FistScale, fx);
-        Main.EntitySpriteDraw(glowTex, screenPos, null, EffectDrawing.Emission(ElectricCyan, 1.85f), drawRot, origin, FistScale, fx);
+        Main.EntitySpriteDraw(glowTex, screenPos, null, EffectDrawing.Emission(ElectricCyan, 1.85f + (_reachMult - 1f) * 0.65f), drawRot, origin, FistScale, fx);
         Main.EntitySpriteDraw(glowTex, screenPos, null, EffectDrawing.Emission(CoreWhite, 0.80f * env), drawRot, origin, FistScale, fx);
 
         return false;
     }
 }
 
+/// <summary>
+/// ПКМ Monolith Fist Gauntlets (Удержание -> Взрыв при отпускании!):
+/// - Пока игрок удерживает ПКМ (до 2.15 сек = 129 тиков), он летит к курсору на реактивной тяге гранитной энергии;
+/// - В момент ОТПУСКАНИЯ ПКМ (или по достижении максимума 2.15 сек) немедленно происходит мощный направленный взрыв
+///   с ударной волной MonolithBlastWave и безопасным отскоком назад (урон и радиус растут от времени удержания и стаков)!
+/// </summary>
 public sealed class MonolithThrustFlightHoldout : ModProjectile
 {
     public override string Texture => MonolithFistGauntlets.AssetPath;
 
-    private const int FlightDurationTicks = 129; // Ровно 2.15 секунды
+    private const int MaxFlightDurationTicks = 129; // Макс. время удержания = 2.15 секунды
+    private const int MinFlightHoldTicks = 6;       // Минимальная длительность перед взрывом при быстром клике
     private const int ImpactFollowTicks = 20;
-    private const int TotalTicks = FlightDurationTicks + ImpactFollowTicks;
-    private const float SuperPunchReachPx = 426f; // +20% дальности выпада (355f -> 426f)
+    private const float BaseSuperPunchReachPx = 426f;
 
     private static readonly Color GraniteSlate = new(14, 22, 42);
     private static readonly Color DeepSapphire = new(18, 92, 198);
@@ -421,16 +462,26 @@ public sealed class MonolithThrustFlightHoldout : ModProjectile
         };
 
     private int ItemType => (int)Projectile.ai[0];
-    private int _age;
+    private int _flightTicksHeld;
+    private int _impactAge;
     private int _facing = 1;
     private float _aimAngle;
     private Vector2 _aimDir = Vector2.UnitX;
     private bool _impactDelivered;
+    private bool _peakChimePlayed;
+    private float _releaseCharge01 = 1f;
+    private float _reachMult = 1f;
     private Vector2 _impactOriginWorld;
 
     private const float FistScale = 0.21f; // -25% размера спрайта (0.28f -> 0.21f)
 
-    public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 1300;
+    private float EffectiveSuperReachPx =>
+        MathF.Min(860f, BaseSuperPunchReachPx * MathHelper.Lerp(0.65f, 1.0f, _releaseCharge01) * _reachMult);
+
+    private float EffectiveBlastRadiusPx =>
+        MathHelper.Lerp(155f, 225f, _releaseCharge01) * (1f + (_reachMult - 1f) * 0.35f);
+
+    public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 1550;
 
     public override void SetDefaults()
     {
@@ -444,36 +495,34 @@ public sealed class MonolithThrustFlightHoldout : ModProjectile
         Projectile.ownerHitCheck = false;
         Projectile.usesLocalNPCImmunity = true;
         Projectile.localNPCHitCooldown = -1;
-        Projectile.timeLeft = TotalTicks;
+        Projectile.timeLeft = MaxFlightDurationTicks + ImpactFollowTicks + 10;
     }
 
     public override bool ShouldUpdatePosition() => false;
 
-    public override bool? CanDamage()
-    {
-        int impAge = _age - FlightDurationTicks;
-        return (impAge >= 0 && impAge <= 5) ? null : false;
-    }
+    public override bool? CanDamage() => (_impactDelivered && _impactAge >= 0 && _impactAge <= 5) ? null : false;
 
     public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
     {
         if (!_impactDelivered)
             return false;
 
+        float reach = EffectiveSuperReachPx;
+        float blastR = EffectiveBlastRadiusPx;
         Vector2 start = _impactOriginWorld - _aimDir * 24f;
-        Vector2 end = _impactOriginWorld + _aimDir * SuperPunchReachPx;
+        Vector2 end = _impactOriginWorld + _aimDir * reach;
         float contact = 0f;
         if (Collision.CheckAABBvLineCollision(targetHitbox.TopLeft(), targetHitbox.Size(), start, end, 132f, ref contact))
             return true;
 
-        Vector2 blastCenter = _impactOriginWorld + _aimDir * 150f;
+        Vector2 blastCenter = _impactOriginWorld + _aimDir * MathF.Min(165f, reach * 0.38f);
         Vector2 nearest = Vector2.Clamp(blastCenter, targetHitbox.TopLeft(), targetHitbox.BottomRight());
-        return Vector2.DistanceSquared(nearest, blastCenter) <= 210f * 210f;
+        return Vector2.DistanceSquared(nearest, blastCenter) <= blastR * blastR;
     }
 
     public override void ModifyHitNPC(NPC target, ref NPC.HitModifiers modifiers)
     {
-        modifiers.SourceDamage *= 6.20f;
+        modifiers.SourceDamage *= MathHelper.Lerp(3.30f, 6.20f, _releaseCharge01);
         modifiers.ArmorPenetration += 20;
         modifiers.Knockback *= 2.0f;
         modifiers.SetCrit();
@@ -481,7 +530,56 @@ public sealed class MonolithThrustFlightHoldout : ModProjectile
 
     public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone)
     {
+        Player owner = Main.player[Projectile.owner];
+        if (owner.active)
+            owner.GetModPlayer<MonolithHeldChargeGuardPlayer>().RegisterPunchHit();
+
         MeleeHitEffects.OnHit(Projectile, target, hit, ItemType);
+    }
+
+    private void TriggerReleaseExplosion(Player owner)
+    {
+        _impactDelivered = true;
+        _impactAge = 0;
+        _releaseCharge01 = Math.Clamp(_flightTicksHeld / (float)MaxFlightDurationTicks, 0.25f, 1.0f);
+        _reachMult = owner.GetModPlayer<MonolithHeldChargeGuardPlayer>().ReachMultiplier;
+        Projectile.timeLeft = ImpactFollowTicks + 2;
+
+        if (Projectile.owner == Main.myPlayer)
+        {
+            _aimDir = (Main.MouseWorld - owner.MountedCenter).SafeNormalize(_aimDir);
+            _aimAngle = _aimDir.ToRotation();
+        }
+        _facing = _aimDir.X >= 0f ? 1 : -1;
+        _impactOriginWorld = owner.MountedCenter;
+
+        float recoilSpeed = MathHelper.Lerp(11.5f, 17.5f, _releaseCharge01);
+        Vector2 recoilVel = -_aimDir * recoilSpeed;
+        recoilVel.Y = MathF.Min(recoilVel.Y, -4.5f);
+        owner.velocity = recoilVel;
+        owner.immune = true;
+        owner.immuneTime = Math.Max(owner.immuneTime, 18);
+        owner.fallStart = (int)(owner.position.Y / 16f);
+
+        if (!Main.dedServ)
+        {
+            SoundEngine.PlaySound(SoundID.Item14 with { Pitch = MathHelper.Lerp(0.05f, -0.28f, _releaseCharge01), Volume = 1.0f }, _impactOriginWorld);
+            SoundEngine.PlaySound(SoundID.Item122 with { Pitch = -0.10f, Volume = 0.85f }, _impactOriginWorld);
+
+            Vector2 blastCenter = _impactOriginWorld + _aimDir * MathF.Min(155f, EffectiveSuperReachPx * 0.36f);
+            int needleCount = (int)MathHelper.Lerp(20f, 36f, _releaseCharge01);
+            EffectDrawing.SpawnParallaxNeedleWave(blastCenter, needleCount, 14f, 52f, ElectricCyan, CoreWhite, 0.89f, 10, 22, 1.55f, coneAngle: _aimAngle, coneSpread: 1.2f);
+            EffectDrawing.SpawnParallaxNeedleWave(_impactOriginWorld, 20, 11f, 38f, RuneBronze, CoreWhite, 0.89f, 9, 18, 1.32f, coneAngle: _aimAngle + MathHelper.Pi, coneSpread: 1.1f);
+            ParticleSystem.SpawnBurst(EffectDrawing.MonolithGraniteSparkParticle, blastCenter, (int)MathHelper.Lerp(14f, 26f, _releaseCharge01), 5f, 19f, 0.85f, 1.70f);
+            ParticleSystem.SpawnBurst(EffectDrawing.MonolithCyanNeedleParticle, blastCenter, (int)MathHelper.Lerp(14f, 24f, _releaseCharge01), 7f, 22f, 0.80f, 1.50f);
+
+            if (Projectile.owner == Main.myPlayer)
+            {
+                Main.instance.CameraModifiers.Add(new PunchCameraModifier(
+                    blastCenter, _aimDir, MathHelper.Lerp(5.5f, 9.0f, _releaseCharge01), 11f, 12, 1050f
+                ));
+            }
+        }
     }
 
     public override void AI()
@@ -493,113 +591,92 @@ public sealed class MonolithThrustFlightHoldout : ModProjectile
             return;
         }
 
-        _age++;
-        Projectile.timeLeft = Math.Max(1, TotalTicks - _age + 1);
         owner.heldProj = Projectile.whoAmI;
         owner.itemTime = 2;
         owner.itemAnimation = 2;
 
-        if (_age <= FlightDurationTicks)
-        {
-            float flight01 = _age / (float)FlightDurationTicks;
-            Vector2 toCursor = Projectile.owner == Main.myPlayer
-                ? (Main.MouseWorld - owner.MountedCenter)
-                : _aimDir * 200f;
-
-            float distToCursor = toCursor.Length();
-            if (distToCursor > 6f)
-            {
-                _aimDir = toCursor / distToCursor;
-                _aimAngle = _aimDir.ToRotation();
-            }
-            _facing = _aimDir.X >= 0f ? 1 : -1;
-            owner.ChangeDir(_facing);
-
-            float targetSpeed = Math.Clamp(distToCursor * 0.14f, 5.5f, 16.5f + 3.0f * flight01);
-            Vector2 desiredVel = distToCursor > 18f ? _aimDir * targetSpeed : Vector2.Zero;
-            owner.velocity = Vector2.Lerp(owner.velocity, desiredVel, 0.22f);
-            owner.gravity = 0f;
-            owner.fallStart = (int)(owner.position.Y / 16f);
-
-            Projectile.Center = owner.MountedCenter + _aimDir * 14f;
-            Projectile.rotation = _aimAngle;
-            owner.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.Full, _aimAngle - MathHelper.PiOver2);
-            owner.SetCompositeArmBack(true, Player.CompositeArmStretchAmount.ThreeQuarters, (_aimAngle + MathHelper.Pi) - MathHelper.PiOver2);
-
-            if (!Main.dedServ)
-            {
-                Lighting.AddLight(owner.MountedCenter, new Vector3(0.28f, 0.88f, 1.25f) * (0.80f + 0.40f * flight01));
-
-                if (_age == 1 || _age % 18 == 0)
-                    SoundEngine.PlaySound(SoundID.Item34 with { Pitch = -0.20f + 0.35f * flight01, Volume = 0.58f }, owner.MountedCenter);
-
-                Vector2 exhaustOrigin = owner.MountedCenter - _aimDir * 18f;
-                for (int k = 0; k < 2; k++)
-                {
-                    Vector2 jetVel = (-_aimDir).RotatedByRandom(0.45f) * Main.rand.NextFloat(8f, 17f);
-                    ParticleSystem.Spawn(
-                        k == 0 ? EffectDrawing.MonolithCyanNeedleParticle : EffectDrawing.MonolithGraniteSparkParticle,
-                        exhaustOrigin + Main.rand.NextVector2Circular(10f, 10f),
-                        jetVel,
-                        scaleMult: Main.rand.NextFloat(0.70f, 1.30f),
-                        lifetimeOverride: 15
-                    );
-                }
-
-                if (_age == FlightDurationTicks - 16)
-                {
-                    SoundEngine.PlaySound(SoundID.Item29 with { Pitch = 0.35f, Volume = 0.80f }, owner.MountedCenter);
-                    EffectDrawing.SpawnParallaxNeedleWave(owner.MountedCenter, 14, 8f, 24f, ElectricCyan, CoreWhite, 0.89f, 7, 14, 1.05f);
-                }
-            }
-            return;
-        }
-
         if (!_impactDelivered)
         {
-            _impactDelivered = true;
-            if (Projectile.owner == Main.myPlayer)
+            bool holdingRmb = Projectile.owner == Main.myPlayer
+                ? Main.mouseRight && !Main.mapFullscreen && !owner.mouseInterface
+                : _flightTicksHeld < MaxFlightDurationTicks;
+
+            // При отпускании ПКМ (или по достижении лимита 2.15 сек) немедленно происходит взрыв!
+            if ((!holdingRmb && _flightTicksHeld >= MinFlightHoldTicks) || _flightTicksHeld >= MaxFlightDurationTicks)
             {
-                _aimDir = (Main.MouseWorld - owner.MountedCenter).SafeNormalize(_aimDir);
-                _aimAngle = _aimDir.ToRotation();
+                TriggerReleaseExplosion(owner);
             }
-            _facing = _aimDir.X >= 0f ? 1 : -1;
-            _impactOriginWorld = owner.MountedCenter;
-
-            Vector2 recoilVel = -_aimDir * 17.5f;
-            recoilVel.Y = MathF.Min(recoilVel.Y, -4.5f);
-            owner.velocity = recoilVel;
-            owner.immune = true;
-            owner.immuneTime = Math.Max(owner.immuneTime, 18);
-            owner.fallStart = (int)(owner.position.Y / 16f);
-
-            if (!Main.dedServ)
+            else
             {
-                SoundEngine.PlaySound(SoundID.Item14 with { Pitch = -0.25f, Volume = 1.0f }, _impactOriginWorld);
-                SoundEngine.PlaySound(SoundID.Item122 with { Pitch = -0.10f, Volume = 0.85f }, _impactOriginWorld);
+                _flightTicksHeld++;
+                Projectile.timeLeft = ImpactFollowTicks + 8;
 
-                Vector2 blastCenter = _impactOriginWorld + _aimDir * 140f;
-                EffectDrawing.SpawnParallaxNeedleWave(blastCenter, 34, 14f, 52f, ElectricCyan, CoreWhite, 0.89f, 10, 22, 1.55f, coneAngle: _aimAngle, coneSpread: 1.2f);
-                EffectDrawing.SpawnParallaxNeedleWave(_impactOriginWorld, 20, 11f, 38f, RuneBronze, CoreWhite, 0.89f, 9, 18, 1.32f, coneAngle: _aimAngle + MathHelper.Pi, coneSpread: 1.1f);
-                ParticleSystem.SpawnBurst(EffectDrawing.MonolithGraniteSparkParticle, blastCenter, 24, 5f, 19f, 0.85f, 1.70f);
-                ParticleSystem.SpawnBurst(EffectDrawing.MonolithCyanNeedleParticle, blastCenter, 22, 7f, 22f, 0.80f, 1.50f);
+                float flight01 = Math.Clamp(_flightTicksHeld / (float)MaxFlightDurationTicks, 0f, 1f);
+                Vector2 toCursor = Projectile.owner == Main.myPlayer
+                    ? (Main.MouseWorld - owner.MountedCenter)
+                    : _aimDir * 200f;
 
-                if (Projectile.owner == Main.myPlayer)
+                float distToCursor = toCursor.Length();
+                if (distToCursor > 6f)
                 {
-                    Main.instance.CameraModifiers.Add(new PunchCameraModifier(
-                        blastCenter, _aimDir, 8.5f, 11f, 12, 1050f
-                    ));
+                    _aimDir = toCursor / distToCursor;
+                    _aimAngle = _aimDir.ToRotation();
                 }
+                _facing = _aimDir.X >= 0f ? 1 : -1;
+                owner.ChangeDir(_facing);
+
+                float targetSpeed = Math.Clamp(distToCursor * 0.14f, 5.5f, 16.5f + 3.0f * flight01);
+                Vector2 desiredVel = distToCursor > 18f ? _aimDir * targetSpeed : Vector2.Zero;
+                owner.velocity = Vector2.Lerp(owner.velocity, desiredVel, 0.22f);
+                owner.gravity = 0f;
+                owner.fallStart = (int)(owner.position.Y / 16f);
+
+                Projectile.Center = owner.MountedCenter + _aimDir * 14f;
+                Projectile.rotation = _aimAngle;
+                owner.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.Full, _aimAngle - MathHelper.PiOver2);
+                owner.SetCompositeArmBack(true, Player.CompositeArmStretchAmount.ThreeQuarters, (_aimAngle + MathHelper.Pi) - MathHelper.PiOver2);
+
+                if (!Main.dedServ)
+                {
+                    Lighting.AddLight(owner.MountedCenter, new Vector3(0.28f, 0.88f, 1.25f) * (0.80f + 0.40f * flight01));
+
+                    if (_flightTicksHeld == 1 || _flightTicksHeld % 18 == 0)
+                        SoundEngine.PlaySound(SoundID.Item34 with { Pitch = -0.20f + 0.35f * flight01, Volume = 0.58f }, owner.MountedCenter);
+
+                    Vector2 exhaustOrigin = owner.MountedCenter - _aimDir * 18f;
+                    for (int k = 0; k < 2; k++)
+                    {
+                        Vector2 jetVel = (-_aimDir).RotatedByRandom(0.45f) * Main.rand.NextFloat(8f, 17f);
+                        ParticleSystem.Spawn(
+                            k == 0 ? EffectDrawing.MonolithCyanNeedleParticle : EffectDrawing.MonolithGraniteSparkParticle,
+                            exhaustOrigin + Main.rand.NextVector2Circular(10f, 10f),
+                            jetVel,
+                            scaleMult: Main.rand.NextFloat(0.70f, 1.30f),
+                            lifetimeOverride: 15
+                        );
+                    }
+
+                    if (!_peakChimePlayed && _flightTicksHeld >= MaxFlightDurationTicks - 16)
+                    {
+                        _peakChimePlayed = true;
+                        SoundEngine.PlaySound(SoundID.Item29 with { Pitch = 0.35f, Volume = 0.80f }, owner.MountedCenter);
+                        EffectDrawing.SpawnParallaxNeedleWave(owner.MountedCenter, 14, 8f, 24f, ElectricCyan, CoreWhite, 0.89f, 7, 14, 1.05f);
+                    }
+                }
+                return;
             }
         }
 
+        // Фаза после отпускания ПКМ: анимация взрыва и отдачи (ImpactFollowTicks)
+        _impactAge++;
+        Projectile.timeLeft = Math.Max(1, ImpactFollowTicks - _impactAge + 1);
         owner.ChangeDir(_facing);
         Projectile.Center = owner.MountedCenter + _aimDir * 20f;
         Projectile.rotation = _aimAngle;
         owner.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.Full, _aimAngle - MathHelper.PiOver2);
         owner.SetCompositeArmBack(true, Player.CompositeArmStretchAmount.ThreeQuarters, _aimAngle - MathHelper.PiOver2 - 0.14f * _facing);
 
-        if (_age >= TotalTicks)
+        if (_impactAge >= ImpactFollowTicks)
             Projectile.Kill();
     }
 
@@ -613,9 +690,9 @@ public sealed class MonolithThrustFlightHoldout : ModProjectile
         Texture2D glowTex = EffectDrawing.Texture(MonolithFistGauntlets.GlowAssetPath).Value;
         float time = Main.GlobalTimeWrappedHourly;
 
-        if (_age <= FlightDurationTicks)
+        if (!_impactDelivered)
         {
-            float flight01 = _age / (float)FlightDurationTicks;
+            float flight01 = Math.Clamp(_flightTicksHeld / (float)MaxFlightDurationTicks, 0f, 1f);
             Vector2 exhaustCenter = owner.MountedCenter - _aimDir * 68f;
 
             EffectDrawing.DrawLiquidElementArc(
@@ -653,7 +730,7 @@ public sealed class MonolithThrustFlightHoldout : ModProjectile
                     Main.spriteBatch,
                     owner.Bottom + new Vector2(0f, 18f),
                     flight01,
-                    widthPx: 64f,
+                    widthPx: 68f,
                     darkColor: GraniteSlate,
                     fillColor: flight01 > 0.82f ? CoreWhite : ElectricCyan,
                     coreColor: CoreWhite
@@ -662,19 +739,19 @@ public sealed class MonolithThrustFlightHoldout : ModProjectile
         }
         else
         {
-            float impT = MathHelper.Clamp((_age - FlightDurationTicks) / (float)ImpactFollowTicks, 0f, 1f);
+            float impT = MathHelper.Clamp(_impactAge / (float)ImpactFollowTicks, 0f, 1f);
             float impFade = 1f - impT * impT;
+            float reach = EffectiveSuperReachPx;
             Vector2 muzzleWorld = _impactOriginWorld + _aimDir * 24f;
-            Vector2 tipWorld = _impactOriginWorld + _aimDir * SuperPunchReachPx;
-            Vector2 blastCenter = _impactOriginWorld + _aimDir * 150f;
+            Vector2 tipWorld = _impactOriginWorld + _aimDir * reach;
+            Vector2 blastCenter = _impactOriginWorld + _aimDir * MathF.Min(165f, reach * 0.38f);
 
-            // Объёмная реактивная пушка: LiquidFlameArc + ArcanePrismSlash + мощнейшее ядро в основании!
             EffectDrawing.DrawLiquidElementArc(
                 Main.spriteBatch,
                 worldCenter: Vector2.Lerp(muzzleWorld, tipWorld, 0.50f),
                 rotation: _aimAngle,
-                lengthPx: SuperPunchReachPx * 1.15f,
-                widthPx: 165f * impFade,
+                lengthPx: reach * 1.15f,
+                widthPx: MathHelper.Lerp(115f, 175f, _releaseCharge01) * impFade,
                 opacity: 0.96f * impFade,
                 seed: Projectile.identity * 5.9f,
                 darkColor: GraniteSlate,
@@ -689,8 +766,8 @@ public sealed class MonolithThrustFlightHoldout : ModProjectile
                 Main.spriteBatch,
                 worldCenter: Vector2.Lerp(muzzleWorld, tipWorld, 0.50f),
                 rotation: _aimAngle,
-                lengthPx: SuperPunchReachPx * 1.12f,
-                widthPx: 138f * impFade,
+                lengthPx: reach * 1.12f,
+                widthPx: MathHelper.Lerp(95f, 145f, _releaseCharge01) * impFade,
                 opacity: 0.98f * impFade,
                 seed: Projectile.identity * 7.7f,
                 darkColor: GraniteSlate,
@@ -705,7 +782,7 @@ public sealed class MonolithThrustFlightHoldout : ModProjectile
                 Main.spriteBatch,
                 muzzleWorld - Main.screenPosition,
                 tipWorld - Main.screenPosition,
-                segments: 10,
+                segments: Math.Clamp((int)MathF.Round(10f * _reachMult), 10, 16),
                 jagAmplitude: 24f,
                 thickness: 5.5f * impFade,
                 outerGlowColor: ElectricCyan,
@@ -714,12 +791,16 @@ public sealed class MonolithThrustFlightHoldout : ModProjectile
                 opacity: impFade
             );
 
-            EffectDrawing.DrawBurningShockwave(Main.spriteBatch, blastCenter, impT, in MonolithBlastWave, opacity: 1.20f);
+            EffectDrawing.BurningShockwaveProfile scaledWave = MonolithBlastWave with
+            {
+                MaxRadiusPx = MathHelper.Lerp(215f, 360f, _releaseCharge01) * (1f + (_reachMult - 1f) * 0.25f)
+            };
+            EffectDrawing.DrawBurningShockwave(Main.spriteBatch, blastCenter, impT, in scaledWave, opacity: 1.20f);
 
             EffectDrawing.DrawSapphireRays(
                 Main.spriteBatch,
                 muzzleWorld - Main.screenPosition,
-                diameterPx: MathHelper.Lerp(150f, 360f, impT),
+                diameterPx: MathHelper.Lerp(120f, MathHelper.Lerp(250f, 380f, _releaseCharge01), impT),
                 rotation: time * 2.8f,
                 outerColor: DeepSapphire,
                 innerColor: ElectricCyan,
@@ -733,8 +814,8 @@ public sealed class MonolithThrustFlightHoldout : ModProjectile
                 screenPos: blastCenter - Main.screenPosition,
                 forwardRotation: _aimAngle,
                 progress: impT,
-                maxLengthPx: 390f,
-                maxThicknessPx: 30f,
+                maxLengthPx: MathHelper.Lerp(260f, 410f, _releaseCharge01),
+                maxThicknessPx: MathHelper.Lerp(20f, 32f, _releaseCharge01),
                 darkColor: GraniteSlate,
                 glowColor: ElectricCyan,
                 coreColor: CoreWhite,

@@ -747,3 +747,13 @@ CrimsonRevenant: {
 	// DisplayName: Crimson Revenant
 	// Tooltip: ""
 }
+
+AbyssalPressureHammer: {
+	// DisplayName: Abyssal Pressure Hammer
+	// Tooltip: ""
+}
+
+WraithloopDagger: {
+	// DisplayName: Wraithloop Dagger
+	// Tooltip: ""
+}

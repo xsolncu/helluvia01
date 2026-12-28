@@ -145,7 +145,7 @@ public sealed class PhylacteryScytheComboHoldout : ModProjectile
             PhylacteryTrailAfterglowSystem.Emit(
                 Projectile.owner, owner.MountedCenter, CrossReachPx * 1.04f, _bladeAngle,
                 -_facing * 0.12f, -_facing, 3.65f, _aimAngle - tiltBase * _facing, 0.64f,
-                0.84f, 0.85f, Projectile.identity * 8.7f, maxAge: 14
+                0.58f, 0.75f, Projectile.identity * 8.7f, maxAge: 12
             );
         }
         else
@@ -156,7 +156,7 @@ public sealed class PhylacteryScytheComboHoldout : ModProjectile
             PhylacteryTrailAfterglowSystem.Emit(
                 Projectile.owner, owner.MountedCenter, r, _bladeAngle,
                 _swingDir * 0.16f, _swingDir, 5.65f, pRot, sy,
-                0.86f, 1.0f, Projectile.identity * 5.3f + ComboStep * 7.1f, maxAge: 15
+                0.56f, 0.85f, Projectile.identity * 5.3f + ComboStep * 7.1f, maxAge: 13
             );
         }
     }
@@ -232,7 +232,7 @@ public sealed class PhylacteryScytheComboHoldout : ModProjectile
                         PhylacteryTrailAfterglowSystem.Emit(
                             Projectile.owner, owner.MountedCenter, CrossReachPx, _firstCrossEndAngle,
                             _facing * 0.12f, _facing, 3.65f, _aimAngle + tiltBase * _facing, 0.64f,
-                            0.88f, 0.85f, Projectile.identity * 4.1f, maxAge: 14
+                            0.60f, 0.78f, Projectile.identity * 4.1f, maxAge: 12
                         );
                         SoundEngine.PlaySound(SoundID.Item71 with { Pitch = 0.34f, Volume = 0.92f }, owner.MountedCenter);
                         EffectDrawing.SpawnParallaxNeedleWave(
@@ -346,7 +346,7 @@ public sealed class PhylacteryScytheComboHoldout : ModProjectile
                 float fadeA = MathHelper.SmoothStep(0f, 1f, MathHelper.Clamp(subT / 0.18f, 0f, 1f));
                 EffectDrawing.DrawPhylacterySoulSweep(
                     Main.spriteBatch, pivot, CrossReachPx, _bladeAngle, _facing,
-                    3.75f, planeA, sy, fadeA, 0.85f, Projectile.identity * 4.1f,
+                    3.75f, planeA, sy, fadeA * 0.82f, 0.80f, Projectile.identity * 4.1f,
                     AbyssInk, SoulCyan, SoulViolet, SoulWhite
                 );
             }
@@ -356,7 +356,7 @@ public sealed class PhylacteryScytheComboHoldout : ModProjectile
                 float fadeB = MathHelper.SmoothStep(0f, 1f, MathHelper.Clamp(subT / 0.16f, 0f, 1f)) * (1f - MathF.Pow(MathHelper.Clamp((subT - 0.65f) / 0.35f, 0f, 1f), 1.6f));
                 EffectDrawing.DrawPhylacterySoulSweep(
                     Main.spriteBatch, pivot, CrossReachPx * 1.05f, _bladeAngle, -_facing,
-                    3.75f, planeB, sy, fadeB, 0.95f, Projectile.identity * 8.7f,
+                    3.75f, planeB, sy, fadeB * 0.85f, 0.88f, Projectile.identity * 8.7f,
                     AbyssInk, SoulViolet, SoulCyan, SoulWhite
                 );
 
@@ -399,12 +399,12 @@ public sealed class PhylacteryScytheComboHoldout : ModProjectile
             // Мощный двухслойный PhylacterySoulReap.fx вихрь душевного пламени!
             EffectDrawing.DrawPhylacterySoulSweep(
                 Main.spriteBatch, pivot, r, _bladeAngle, _swingDir, 5.85f,
-                planeRot, sy, env, 1.0f, Projectile.identity * 5.3f + ComboStep * 7.1f,
+                planeRot, sy, env * 0.82f, 0.92f, Projectile.identity * 5.3f + ComboStep * 7.1f,
                 AbyssInk, SoulCyan, SoulViolet, SoulWhite
             );
             EffectDrawing.DrawPhylacterySoulSweep(
                 Main.spriteBatch, pivot, r * 0.86f, _bladeAngle - _swingDir * 0.35f, _swingDir, 4.95f,
-                planeRot, sy, env * 0.78f, 0.90f, Projectile.identity * 11.7f,
+                planeRot, sy, env * 0.44f, 0.72f, Projectile.identity * 11.7f,
                 AbyssInk, SoulViolet, SoulCyan, SoulWhite
             );
         }
@@ -917,12 +917,12 @@ public sealed class PhylacterySicklesKillAuraHoldout : ModProjectile
         PhylacteryTrailAfterglowSystem.Emit(
             Projectile.owner, owner.MountedCenter, KillAuraRadiusPx, _angleA,
             _facing * 0.14f, _facing, 5.20f, _planeA, _scaleYA,
-            0.78f, 1.0f, Projectile.identity * 4.3f, maxAge: 14
+            0.48f, 0.82f, Projectile.identity * 4.3f, maxAge: 11
         );
         PhylacteryTrailAfterglowSystem.Emit(
             Projectile.owner, owner.MountedCenter, KillAuraRadiusPx * 0.92f, _angleB,
             -_facing * 0.14f, -_facing, 5.20f, _planeB, _scaleYB,
-            0.74f, 1.0f, Projectile.identity * 9.1f, maxAge: 14
+            0.44f, 0.78f, Projectile.identity * 9.1f, maxAge: 11
         );
     }
 
@@ -1018,17 +1018,17 @@ public sealed class PhylacterySicklesKillAuraHoldout : ModProjectile
         // 2. Трёхслойный 3D kill-aura вихрь на выделенном шейдере PhylacterySoulReap.fx!
         EffectDrawing.DrawPhylacterySoulSweep(
             Main.spriteBatch, pivot, KillAuraRadiusPx, _angleA, _facing, 5.45f,
-            _planeA, _scaleYA, env, 1.0f, Projectile.identity * 4.3f,
+            _planeA, _scaleYA, env * 0.76f, 0.92f, Projectile.identity * 4.3f,
             AbyssInk, SoulCyan, SoulViolet, SoulWhite
         );
         EffectDrawing.DrawPhylacterySoulSweep(
             Main.spriteBatch, pivot, KillAuraRadiusPx * 0.92f, _angleB, -_facing, 5.45f,
-            _planeB, _scaleYB, env * 0.94f, 1.0f, Projectile.identity * 9.1f,
+            _planeB, _scaleYB, env * 0.68f, 0.88f, Projectile.identity * 9.1f,
             AbyssInk, SoulViolet, SoulCyan, SoulWhite
         );
         EffectDrawing.DrawPhylacterySoulSweep(
             Main.spriteBatch, pivot, KillAuraRadiusPx * 1.05f, _angleA + MathHelper.Pi, _facing, 3.85f,
-            _planeB, _scaleYA * 0.90f, env * 0.65f, 0.90f, Projectile.identity * 13.7f,
+            _planeB, _scaleYA * 0.90f, env * 0.36f, 0.70f, Projectile.identity * 13.7f,
             AbyssInk, SoulCyan, SoulViolet, SoulWhite
         );
 

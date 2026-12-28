@@ -512,6 +512,41 @@ Items: {
 		DisplayName: Prism Odachi
 		Tooltip: ""
 	}
+
+	AshenCalamityKatana: {
+		DisplayName: Ashen Calamity Katana
+		Tooltip: ""
+	}
+
+	OverdriveRailLance: {
+		DisplayName: Overdrive Rail Lance
+		Tooltip: ""
+	}
+
+	ThornbloomKatanas: {
+		DisplayName: Thornbloom Katanas
+		Tooltip: ""
+	}
+
+	ShadowStep: {
+		DisplayName: Shadow Step
+		Tooltip: ""
+	}
+
+	PlaguevectorStinger: {
+		DisplayName: Plaguevector Stinger
+		Tooltip: ""
+	}
+
+	TectonicMonolith: {
+		DisplayName: Tectonic Monolith
+		Tooltip: ""
+	}
+
+	SanguineMonolith: {
+		DisplayName: Sanguine Monolith
+		Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Sakura   {0} active   +{1}/frame   {2} skipped   update {3} ms   draw {4} ms
@@ -725,6 +760,7 @@ Keybinds: {
 	DetonateOccultRings.DisplayName: Detonate Occult Rings
 	"Vector of Perdition Dash.DisplayName": Vector of  Perdition  Dash
 	"Kinetic Hook (Hold).DisplayName": Kinetic  Hook ( Hold)
+	MeleeWeaponParry.DisplayName: Melee Weapon Parry
 }
 
 Projectiles: {
@@ -1057,6 +1093,50 @@ Projectiles: {
 	PhylacterySicklesKillAuraHoldout.DisplayName: Phylactery Sickles Kill Aura Holdout
 	PhylacteryThrownSickle.DisplayName: Phylactery Thrown Sickle
 	ClockworkPilebunkerJetHoldout.DisplayName: Clockwork Pilebunker Jet Holdout
+	AshenKatanaComboHoldout.DisplayName: Ashen Katana Combo Holdout
+	AshenKatanaDashHoldout.DisplayName: Ashen Katana Dash Holdout
+	AshenTrailExplosion.DisplayName: Ashen Trail Explosion
+	OverdriveRailLanceSalvoHoldout.DisplayName: Overdrive Rail Lance Salvo Holdout
+	OverdriveRailLanceThrustHoldout.DisplayName: Overdrive Rail Lance Thrust Holdout
+	RailLancePlasmaDetonation.DisplayName: Rail Lance Plasma Detonation
+	ThornbloomBudTrap.DisplayName: Thornbloom Bud Trap
+	ThornbloomComboHoldout.DisplayName: Thornbloom Combo Holdout
+	ThornbloomDashHoldout.DisplayName: Thornbloom Dash Holdout
+	ThornbloomPetalDart.DisplayName: Thornbloom Petal Dart
+	OverdriveRailLanceDashHoldout.DisplayName: Overdrive Rail Lance Dash Holdout
+	AbyssalHammerSlamHoldout.DisplayName: Abyssal Hammer Slam Holdout
+	AbyssalHammerThrowHoldout.DisplayName: Abyssal Hammer Throw Holdout
+	AbyssalHammerThrown.DisplayName: Abyssal Hammer Thrown
+	AbyssalPressureExplosion.DisplayName: Abyssal Pressure Explosion
+	AbyssalPressureSoul.DisplayName: Abyssal Pressure Soul
+	WraithloopDaggerProjectile.DisplayName: Wraithloop Dagger Projectile
+	WraithloopDetonation.DisplayName: Wraithloop Detonation
+	WraithloopLungeHoldout.DisplayName: Wraithloop Lunge Holdout
+	WraithloopBackstabEruption.DisplayName: Wraithloop Backstab Eruption
+	ShadowStepBlinkHoldout.DisplayName: Shadow Step Blink Holdout
+	ShadowStepComboHoldout.DisplayName: Shadow Step Combo Holdout
+	ShadowStepParryHoldout.DisplayName: Shadow Step Parry Holdout
+	ShadowStepShadowClone.DisplayName: Shadow Step Shadow Clone
+	ShadowStepAwakenedDashHoldout.DisplayName: Shadow Step Awakened Dash Holdout
+	WraithloopMarkExecuteHoldout.DisplayName: Wraithloop Mark Execute Holdout
+	PlaguebringerAirstrikeDrone.DisplayName: Plaguebringer Airstrike Drone
+	PlaguebringerToxicRocket.DisplayName: Plaguebringer Toxic Rocket
+	PlaguevectorConeHoldout.DisplayName: Plaguevector Cone Holdout
+	PlaguevectorCyberAssassinateHoldout.DisplayName: Plaguevector Cyber Assassinate Holdout
+	TectonicBlockHoldout.DisplayName: Tectonic Block Holdout
+	TectonicBoulderDebris.DisplayName: Tectonic Boulder Debris
+	TectonicComboHoldout.DisplayName: Tectonic Combo Holdout
+	TectonicCrescentWave.DisplayName: Tectonic Crescent Wave
+	TectonicQuakeSlamHoldout.DisplayName: Tectonic Quake Slam Holdout
+	SanguineComboHoldout.DisplayName: Sanguine Combo Holdout
+	SanguineSpinChannelHoldout.DisplayName: Sanguine Spin Channel Holdout
+	SanguineBloodCocoonHoldout.DisplayName: Sanguine Blood Cocoon Holdout
+	SanguineBloodConeHoldout.DisplayName: Sanguine Blood Cone Holdout
+	SanguineBloodNeedle.DisplayName: Sanguine Blood Needle
+	SanguineBloodShieldHoldout.DisplayName: Sanguine Blood Shield Holdout
+	SanguineCrissCrossHoldout.DisplayName: Sanguine Criss Cross Holdout
+	SanguineDouble360Holdout.DisplayName: Sanguine Double360 Holdout
+	SanguineKillAura3DHoldout.DisplayName: Sanguine Kill Aura3 D Holdout
 }
 
 MonsterAffixes: {

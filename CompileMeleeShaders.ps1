@@ -12,7 +12,24 @@ $shaders = @(
     "Content\Effects\HellfireCrescent.fx",
     "Content\Effects\PrismaticCrescentBlade.fx",
     "Content\Effects\PhylacterySoulReap.fx",
-    "Content\Effects\SoulChainBeam.fx"
+    "Content\Effects\SoulChainBeam.fx",
+    "Content\Effects\AshenCalamitySlash.fx",
+    "Content\Effects\RailgunPlasmaBeam.fx",
+    "Content\Effects\ThornbloomPetalSlash.fx",
+    "Content\Effects\ShadowStepSlash.fx",
+    "Content\Effects\ShadowStepAura.fx",
+    "Content\Effects\ShadowStepBlinkRift.fx",
+    "Content\Effects\PlagueConeStrike.fx",
+    "Content\Effects\PlagueCyberDash.fx",
+    "Content\Effects\PlagueTeleportMatrix.fx",
+    "Content\Effects\PlagueSciScanGrid.fx",
+    "Content\Effects\TectonicSlash25D.fx",
+    "Content\Effects\TectonicQuakeSlam.fx",
+    "Content\Effects\SanguineSlash25D.fx",
+    "Content\Effects\SanguineBloodCanopy.fx",
+    "Content\Effects\SanguineBloodShield.fx",
+    "Content\Effects\SanguineBloodCocoon.fx",
+    "Content\Effects\SanguineBloodCone.fx"
 )
 
 $cs = @"
