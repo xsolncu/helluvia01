@@ -353,3 +353,8 @@ PhylacteryGreatscythe: {
 	// DisplayName: Phylactery Greatscythe
 	// Tooltip: ""
 }
+
+CalamityTwinScythes: {
+	// DisplayName: Calamity Twin Scythes
+	// Tooltip: ""
+}

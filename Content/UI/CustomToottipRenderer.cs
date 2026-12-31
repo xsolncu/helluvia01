@@ -14,12 +14,10 @@ using helluvia01.Content.Mechanics.TinkerWands.Data;
 using helluvia01.Content.Mechanics.TinkerWands.Items;
 using helluvia01.Content.Mechanics.TinkerWands.Systems;
 
-
 namespace helluvia01.Content.UI;
 
 public static class CustomTooltipRenderer
-{   
-
+{
     public enum CardAmbientStyle : byte
     {
         DiabolicalStars = 0,
@@ -29,6 +27,7 @@ public static class CustomTooltipRenderer
         AscendantDust = 4,
         HereticInferno = 5
     }
+
     private const string PrefixTopDivider = "helluvia_TopDivider";
     private const string PrefixBottomDivider = "helluvia_BottomDivider";
     private const string PrefixAbility = "helluvia_Ability_";
@@ -36,7 +35,7 @@ public static class CustomTooltipRenderer
     private const string PrefixBullet = "helluvia_Bullet_";
     private const string PrefixBulletCont = "helluvia_BulletCont_";
     private const string PrefixQuote = "helluvia_Quote_";
-    
+
     private const string PrefixWandGrid = "helluvia_WandSpellGrid";
     private const int WandGridSlotSize = 32;
     private const int WandGridSlotGap = 4;
@@ -58,7 +57,15 @@ public static class CustomTooltipRenderer
         float IndentX,
         float OffsetY,
         float Height,
-        Color BaseColor
+        Color BaseColor,
+        bool IsFirstWrappedLine
+    );
+
+    private readonly record struct WordPiece(
+        string Text,
+        Color Color,
+        float Scale,
+        TextSnippet? AtomicSnippet
     );
 
     private enum LineRole
@@ -78,8 +85,169 @@ public static class CustomTooltipRenderer
     private static readonly List<LayoutLine> _layoutCache = new(32);
 
     public static void ResetFrameFlag() => _drewTooltipThisFrame = false;
+
     public static TooltipLine CreateWandSpellGridLine(Mod mod) =>
         new(mod, PrefixWandGrid, " ") { OverrideColor = Color.Transparent };
+
+    /// <summary>
+    /// Парсит Terraria-теги (`[c/RRGGBB:...]`, `[i:...]`) ДО переноса строк и переносит готовые `TextSnippet`
+    /// строго по реальной видимой ширине шрифта, сохраняя цвет и масштаб на перенесённых строках!
+    /// Устраняет баг с разрывом `[c/HEX:...]` посередине строки во всех тултипах и карточках мода.
+    /// </summary>
+    private static List<TextSnippet[]> WrapParsedSnippets(
+        string rawText,
+        DynamicSpriteFont font,
+        Color baseColor,
+        float firstLineMaxW,
+        float contLineMaxW,
+        int maxLines = 16)
+    {
+        var result = new List<TextSnippet[]>();
+        if (string.IsNullOrEmpty(rawText))
+            return result;
+
+        TextSnippet[] parsed = ChatManager.ParseMessage(rawText, baseColor).ToArray();
+        ChatManager.ConvertNormalSnippets(parsed);
+
+        if (parsed.Length == 0)
+            return result;
+
+        // 1. Разбиваем поток сниппетов на визуальные слова (с сохранением смежных знаков препинания между тегами!)
+        //    и разделители-пробелы.
+        var tokens = new List<(bool IsSpace, List<WordPiece> Pieces, float Width)>(32);
+        var currentWord = new List<WordPiece>(4);
+
+        float MeasurePiece(WordPiece piece)
+        {
+            if (piece.AtomicSnippet != null)
+                return ChatManager.GetStringSize(font, new[] { piece.AtomicSnippet }, Vector2.One).X;
+            if (string.IsNullOrEmpty(piece.Text))
+                return 0f;
+            return font.MeasureString(piece.Text).X * piece.Scale;
+        }
+
+        void FlushWord()
+        {
+            if (currentWord.Count == 0)
+                return;
+            float w = 0f;
+            for (int k = 0; k < currentWord.Count; k++)
+                w += MeasurePiece(currentWord[k]);
+            tokens.Add((false, new List<WordPiece>(currentWord), w));
+            currentWord.Clear();
+        }
+
+        for (int i = 0; i < parsed.Length; i++)
+        {
+            TextSnippet sn = parsed[i];
+            if (sn.DeleteWhole || sn.GetType() != typeof(TextSnippet) && !sn.GetType().Name.Contains("Color", StringComparison.Ordinal) && !sn.GetType().Name.Contains("Plain", StringComparison.Ordinal))
+            {
+                currentWord.Add(new WordPiece(sn.Text ?? string.Empty, sn.Color, sn.Scale, sn));
+                continue;
+            }
+
+            string text = sn.Text ?? string.Empty;
+            if (text.Length == 0)
+                continue;
+
+            int pos = 0;
+            while (pos < text.Length)
+            {
+                if (text[pos] == ' ')
+                {
+                    FlushWord();
+                    int start = pos;
+                    while (pos < text.Length && text[pos] == ' ')
+                        pos++;
+                    string spaces = text.Substring(start, pos - start);
+                    var spPiece = new WordPiece(spaces, sn.Color, sn.Scale, null);
+                    tokens.Add((true, new List<WordPiece> { spPiece }, MeasurePiece(spPiece)));
+                }
+                else
+                {
+                    int start = pos;
+                    while (pos < text.Length && text[pos] != ' ')
+                        pos++;
+                    string wordSeg = text.Substring(start, pos - start);
+                    currentWord.Add(new WordPiece(wordSeg, sn.Color, sn.Scale, null));
+                }
+            }
+        }
+        FlushWord();
+
+        if (tokens.Count == 0)
+            return result;
+
+        // 2. Укладываем визуальные слова в строки по реальной ширине без разрыва цветовых тегов
+        var linePieces = new List<WordPiece>(16);
+        float curW = 0f;
+
+        void CommitLine()
+        {
+            // Убираем хвостовые пробелы в конце строки
+            while (linePieces.Count > 0 && linePieces[^1].AtomicSnippet == null && string.IsNullOrWhiteSpace(linePieces[^1].Text))
+                linePieces.RemoveAt(linePieces.Count - 1);
+
+            if (linePieces.Count == 0)
+                return;
+
+            // Склеиваем соседние куски одинакового цвета и масштаба для чистого кернинга
+            var merged = new List<TextSnippet>(linePieces.Count);
+            for (int k = 0; k < linePieces.Count; k++)
+            {
+                WordPiece wp = linePieces[k];
+                if (wp.AtomicSnippet != null)
+                {
+                    merged.Add(wp.AtomicSnippet);
+                }
+                else if (merged.Count > 0
+                    && !merged[^1].DeleteWhole
+                    && merged[^1].GetType() == typeof(TextSnippet)
+                    && merged[^1].Color == wp.Color
+                    && MathF.Abs(merged[^1].Scale - wp.Scale) < 0.001f)
+                {
+                    merged[^1].Text += wp.Text;
+                }
+                else
+                {
+                    merged.Add(new TextSnippet(wp.Text, wp.Color, wp.Scale));
+                }
+            }
+
+            result.Add(merged.ToArray());
+            linePieces.Clear();
+            curW = 0f;
+        }
+
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            var tok = tokens[i];
+            float lineLimit = result.Count == 0 ? firstLineMaxW : contLineMaxW;
+
+            if (tok.IsSpace)
+            {
+                // Не добавляем ведущий пробел в начало новой строки (на 1-й строке сохраняем ведущие пробелы, если они были)
+                if (linePieces.Count == 0 && result.Count > 0)
+                    continue;
+                linePieces.AddRange(tok.Pieces);
+                curW += tok.Width;
+                continue;
+            }
+
+            if (linePieces.Count > 0 && curW + tok.Width > lineLimit && result.Count < maxLines - 1)
+                CommitLine();
+
+            linePieces.AddRange(tok.Pieces);
+            curW += tok.Width;
+        }
+
+        CommitLine();
+
+        if (result.Count == 0)
+            result.Add(parsed);
+
+        return result;
+    }
 
     public static void BuildTooltips(Mod mod, List<TooltipLine> tooltips, TooltipProfile cfg)
     {
@@ -191,14 +359,14 @@ public static class CustomTooltipRenderer
         const float padBottom = 14f;
         float minLineH = font.LineSpacing * 0.86f;
 
-       _layoutCache.Clear();
+        _layoutCache.Clear();
         float maxAllowedInnerW = Math.Max(260f, Math.Min(540f, Main.screenWidth - 96f));
         float maxWidth = cfg.ShowDivider ? Math.Min(cfg.DividerWidth, maxAllowedInnerW) : 220f;
         float cursorOffsetY = 0f;
         bool seenFirstAbility = false;
         bool inQuoteBlock = false;
 
-        // ЕДИНЫЙ ПРОХОД ЗАМЕРА И РАСКЛАДКИ С АВТОПЕРЕНОСОМ ШИРОКИХ СТРОК
+        // ЕДИНЫЙ ПРОХОД ЗАМЕРА И РАСКЛАДКИ С ТЕГ-БЕЗОПАСНЫМ АВТОПЕРЕНОСОМ ШИРОКИХ СТРОК
         for (int i = 0; i < lines.Count; i++)
         {
             TooltipLine line = lines[i];
@@ -209,7 +377,7 @@ public static class CustomTooltipRenderer
 
             if (role == LineRole.TopDivider)
             {
-                _layoutCache.Add(new LayoutLine(line, role, Array.Empty<TextSnippet>(), 0f, cursorOffsetY, 22f, Color.White));
+                _layoutCache.Add(new LayoutLine(line, role, Array.Empty<TextSnippet>(), 0f, cursorOffsetY, 22f, Color.White, true));
                 cursorOffsetY += 22f;
                 inQuoteBlock = false;
                 continue;
@@ -218,12 +386,12 @@ public static class CustomTooltipRenderer
             if (role == LineRole.BottomDivider)
             {
                 cursorOffsetY += 6f;
-                _layoutCache.Add(new LayoutLine(line, role, Array.Empty<TextSnippet>(), 0f, cursorOffsetY, 20f, Color.White));
+                _layoutCache.Add(new LayoutLine(line, role, Array.Empty<TextSnippet>(), 0f, cursorOffsetY, 20f, Color.White, true));
                 cursorOffsetY += 20f;
                 inQuoteBlock = false;
                 continue;
             }
-            
+
             if (role == LineRole.WandSpellGrid && item.ModItem is NoitaWandBase gridWand)
             {
                 gridWand.EnsureInitialized();
@@ -232,7 +400,7 @@ public static class CustomTooltipRenderer
                     maxWidth = Math.Min(maxAllowedInnerW, gridSize.X);
 
                 cursorOffsetY += 4f;
-                _layoutCache.Add(new LayoutLine(line, role, Array.Empty<TextSnippet>(), 0f, cursorOffsetY, gridSize.Y, Color.White));
+                _layoutCache.Add(new LayoutLine(line, role, Array.Empty<TextSnippet>(), 0f, cursorOffsetY, gridSize.Y, Color.White, true));
                 cursorOffsetY += gridSize.Y + 6f;
                 inQuoteBlock = false;
                 continue;
@@ -281,24 +449,24 @@ public static class CustomTooltipRenderer
                 if (exactW + indentX > maxWidth)
                     maxWidth = Math.Min(maxAllowedInnerW, exactW + indentX);
 
-                _layoutCache.Add(new LayoutLine(line, role, titleSnippets, indentX, cursorOffsetY, lineHeight, baseColor));
+                _layoutCache.Add(new LayoutLine(line, role, titleSnippets, indentX, cursorOffsetY, lineHeight, baseColor, true));
                 cursorOffsetY += lineHeight + 2f;
                 continue;
             }
 
-            // Переносим длинные строки по лимиту maxAllowedInnerW, чтобы тултип никогда не вылезал за экран
-            int wrapWidth = Math.Max(160, (int)(maxAllowedInnerW - indentX));
-            string[] wrapped = Utils.WordwrapString(line.Text, measureFont, wrapWidth, 12, out int lineAmount);
+            // Тег-безопасный перенос: парсит [c/HEX:...] ДО переноса, сохраняя цвет на всех строках!
+            float firstMaxW = Math.Max(160f, maxAllowedInnerW - indentX);
+            float contIndent = role == LineRole.Bullet ? BulletContIndent : indentX;
+            float contMaxW = Math.Max(160f, maxAllowedInnerW - contIndent);
+            List<TextSnippet[]> wrappedLines = WrapParsedSnippets(line.Text, measureFont, baseColor, firstMaxW, contMaxW, maxLines: 14);
 
-            for (int w = 0; w <= lineAmount && w < wrapped.Length; w++)
+            for (int w = 0; w < wrappedLines.Count; w++)
             {
-                if (string.IsNullOrEmpty(wrapped[w]))
+                TextSnippet[] snippets = wrappedLines[w];
+                if (snippets.Length == 0)
                     continue;
 
                 float currentIndent = (role == LineRole.Bullet && w > 0) ? BulletContIndent : indentX;
-                TextSnippet[] snippets = ChatManager.ParseMessage(wrapped[w], baseColor).ToArray();
-                ChatManager.ConvertNormalSnippets(snippets);
-
                 Vector2 size = ChatManager.GetStringSize(measureFont, snippets, Vector2.One);
                 float lineHeight = Math.Max(size.Y, minLineH);
                 float totalLineW = size.X + currentIndent;
@@ -306,12 +474,10 @@ public static class CustomTooltipRenderer
                 if (totalLineW > maxWidth)
                     maxWidth = Math.Min(maxAllowedInnerW, totalLineW);
 
-                _layoutCache.Add(new LayoutLine(line, role, snippets, currentIndent, cursorOffsetY, lineHeight, baseColor));
+                _layoutCache.Add(new LayoutLine(line, role, snippets, currentIndent, cursorOffsetY, lineHeight, baseColor, w == 0));
                 cursorOffsetY += lineHeight + 2f;
             }
         }
-
-            
 
         float boxW = maxWidth + padX * 2f;
         float boxH = cursorOffsetY + padTop + padBottom;
@@ -352,7 +518,8 @@ public static class CustomTooltipRenderer
                     break;
 
                 case LineRole.AbilityHeader:
-                    DrawAbilityBlockDecor(drawable, cfg);
+                    if (entry.IsFirstWrappedLine)
+                        DrawAbilityBlockDecor(drawable, cfg);
                     DrawSnippets(font, entry.Snippets, x + entry.IndentX, drawY);
                     break;
 
@@ -360,7 +527,7 @@ public static class CustomTooltipRenderer
                     DrawQuoteDecor(drawable, cfg);
                     DrawSnippets(font, entry.Snippets, x + entry.IndentX, drawY);
                     break;
-                
+
                 case LineRole.WandSpellGrid:
                     if (item.ModItem is NoitaWandBase drawWand)
                         DrawWandSpellGrid(Main.spriteBatch, drawWand, x, drawY);
@@ -389,6 +556,7 @@ public static class CustomTooltipRenderer
             -1f
         );
     }
+
     private static void DrawRelicCardPanel(Rectangle rect, TooltipProfile cfg)
     {
         if (cfg.IsDiabolicalCard)
@@ -439,7 +607,6 @@ public static class CustomTooltipRenderer
         if (cfg.ShowRuneWatermark)
         {
             Texture2D runeRing = EffectDrawing.SeraphicRuneRing;
-            // Вписываем кольцо строго внутрь карточки, чтобы не вылезало за границы без ScissorRectangle
             float ringDiam = Math.Min(rect.Width, rect.Height) * 0.82f;
             float ringScale = ringDiam / runeRing.Width;
             float spin = time * cfg.WatermarkSpinSpeed;
@@ -540,7 +707,6 @@ public static class CustomTooltipRenderer
         float time = Main.GlobalTimeWrappedHourly;
         float wave = 0.5f + 0.5f * MathF.Sin(time * 4.2f + line.Y * 0.08f);
         float lineHeight = line.Font.LineSpacing * line.BaseScale.Y;
-        // Геометрический центр глифов MouseText находится на 0.46 от LineSpacing
         float visualCenterY = line.Y + lineHeight * 0.46f;
         float cardWidth = Math.Max(_activeCardInnerWidth, cfg.DividerWidth);
 
@@ -578,7 +744,6 @@ public static class CustomTooltipRenderer
             );
         }
 
-        // Четырёхлучевой кристалл строго по центру 22px-отступа перед текстом способности
         Vector2 gemPos = new(line.X + 9f, visualCenterY);
         float gemScale = 1.0f + 0.14f * MathF.Sin(time * 6f + line.Y * 0.1f);
 
@@ -622,7 +787,6 @@ public static class CustomTooltipRenderer
         Color auraColor = cfg.AuraColor ?? cfg.PrimaryColor;
         Color outlineColor = cfg.OutlineColor ?? Color.Lerp(Color.Black, cfg.DarkColor, 0.25f);
 
-        // 1. Считаем реальную ширину посимвольной отрисовки и подгоняем масштаб под ширину карточки
         float rawTextW = 0f;
         for (int c = 0; c < text.Length; c++)
             rawTextW += font.MeasureString(text[c].ToString()).X * line.BaseScale.X;
@@ -642,7 +806,6 @@ public static class CustomTooltipRenderer
         Texture2D bloom = EffectDrawing.SoftBloomCircle;
         Texture2D diamond = EffectDrawing.SoftSharpDiamond;
 
-        // 2. Компактная фоновая вспышка, не выходящая за края карточки
         float maxGlowW = titleWidth > 40f
             ? Math.Min(titleSize.X * 1.04f, titleWidth + 10f)
             : titleSize.X * 1.04f;
@@ -660,7 +823,6 @@ public static class CustomTooltipRenderer
             0f
         );
 
-        // 3. Аура вокруг букв с тем же посимвольным шагом и effectiveScale (без призрачного хвоста)
         float auraPulse = 0.28f + 0.14f * MathF.Sin(time * 5f);
         Color auraEmission = EffectDrawing.Emission(auraColor, auraPulse);
         float auraCursorX = basePos.X;
@@ -677,7 +839,6 @@ public static class CustomTooltipRenderer
             auraCursorX += cw;
         }
 
-        // 4. Искры над названием (строго в пределах ширины заголовка)
         if (cfg.EmberCount > 0)
         {
             float textWidth = Math.Max(20f, titleSize.X);
@@ -704,7 +865,6 @@ public static class CustomTooltipRenderer
             }
         }
 
-        // Посимвольная отрисовка текста с волной и обводкой
         bool isAbyssBlackText = cfg.IsDiabolicalCard;
         float cursorX = basePos.X;
         for (int i = 0; i < text.Length; i++)
@@ -718,9 +878,7 @@ public static class CustomTooltipRenderer
             Color rimColor;
             if (isAbyssBlackText)
             {
-                // Глубокая чёрная сердцевина букв
                 charColor = new Color(6, 1, 3);
-                // Горящая багрово-красная окантовка с пульсацией
                 rimColor = wave < 0f
                     ? Color.Lerp(cfg.PrimaryColor, new Color(170, 10, 28), -wave * 0.45f)
                     : Color.Lerp(cfg.PrimaryColor, cfg.HighlightColor, MathF.Pow(wave, 1.4f) * 0.65f);
@@ -740,7 +898,6 @@ public static class CustomTooltipRenderer
 
             if (isAbyssBlackText)
             {
-                // Плотная 8-сторонняя красная окантовка + аддитивный ореол
                 float rimDist = 1.65f * MathF.Min(1f, effectiveScale.X);
                 Color rimGlow = EffectDrawing.Emission(rimColor, 0.85f);
                 for (int dir = 0; dir < 8; dir++)
@@ -762,7 +919,6 @@ public static class CustomTooltipRenderer
             cursorX += charWidth;
         }
 
-        // Молния поверх заголовка
         if (cfg.ShowTitleLightning)
         {
             Texture2D star = EffectDrawing.PointedStarRay;
@@ -896,14 +1052,7 @@ public static class CustomTooltipRenderer
                 MathHelper.PiOver2, starRay.Size() * 0.5f, new Vector2(starSpan / starRay.Width, starThick / starRay.Height), SpriteEffects.None, 0f);
         }
     }
-    /// <summary>
-/// Универсальная отрисовка карточки с рамкой, рунами, анимированным заголовком и блоками TooltipProfile
-/// в произвольном прямоугольнике UI (например, для выбора перков в стиле Noita).
-/// </summary>
-/// /// <summary>
-    /// Вычисляет минимальную необходимую высоту карточки для DrawCustomCard,
-    /// чтобы ни одна строка и цитата внизу не обрезались.
-    /// </summary>
+
     public static int MeasureCardHeight(string title, TooltipProfile cfg, int cardWidth, int minHeight = 435)
     {
         DynamicSpriteFont font = FontAssets.MouseText.Value;
@@ -961,15 +1110,14 @@ public static class CustomTooltipRenderer
                         inQuoteBlock = false;
                     }
 
-                    string[] visualLines = Utils.WordwrapString(baseText, font, (int)(innerWidth - indentX), 10, out int lineAmount);
-                    for (int v = 0; v <= lineAmount && v < visualLines.Length; v++)
+                    float firstMaxW = Math.Max(80f, innerWidth - indentX);
+                    float contMaxW = Math.Max(80f, innerWidth - (entry.Kind == TooltipEntryKind.Bullet ? BulletContIndent : indentX));
+                    List<TextSnippet[]> wrappedLines = WrapParsedSnippets(baseText, font, Color.White, firstMaxW, contMaxW, maxLines: 12);
+                    for (int v = 0; v < wrappedLines.Count; v++)
                     {
-                        if (string.IsNullOrEmpty(visualLines[v]))
+                        if (wrappedLines[v].Length == 0)
                             continue;
-
-                        TextSnippet[] snippets = ChatManager.ParseMessage(visualLines[v], Color.White).ToArray();
-                        ChatManager.ConvertNormalSnippets(snippets);
-                        cursorY += Math.Max(ChatManager.GetStringSize(font, snippets, Vector2.One).Y, minLineH) + 1f;
+                        cursorY += Math.Max(ChatManager.GetStringSize(font, wrappedLines[v], Vector2.One).Y, minLineH) + 1f;
                     }
                 }
             }
@@ -978,164 +1126,160 @@ public static class CustomTooltipRenderer
         int totalHeight = (int)MathF.Ceiling(cursorY + (cfg.ShowDivider ? 30f : 16f));
         return Math.Max(minHeight, totalHeight);
     }
+
     private static float CardTitleHeight(TooltipProfile cfg, DynamicSpriteFont font, string title, float minLineHeight) =>
         Math.Max(Math.Max(font.MeasureString(title).Y, minLineHeight), cfg.HeaderIcon != null ? HeaderIconSize : 0);
 
-public static void DrawCustomCard(Rectangle bounds, string title, TooltipProfile cfg, float hoverGlow = 0f)
-{
-    DynamicSpriteFont font = FontAssets.MouseText.Value;
-    const float padX = 18f;
-    const float padTop = 14f;
-    float innerWidth = Math.Max(120f, bounds.Width - padX * 2f);
-    float minLineH = font.LineSpacing * 0.86f;
-
-    float prevInnerW = _activeCardInnerWidth;
-    _activeCardInnerWidth = innerWidth;
-
-    DrawRelicCardPanel(bounds, cfg);
-
-    // Дополнительная золотая/багровая подсветка рамки при наведении курсора
-    if (hoverGlow > 0.01f)
+    public static void DrawCustomCard(Rectangle bounds, string title, TooltipProfile cfg, float hoverGlow = 0f)
     {
-        Texture2D pixel = TextureAssets.MagicPixel.Value;
-        Color hoverBorder = EffectDrawing.Emission(cfg.HighlightColor, 0.55f * hoverGlow);
-        DrawRectOutline(Main.spriteBatch, pixel, new Rectangle(bounds.X + 1, bounds.Y + 1, bounds.Width - 2, bounds.Height - 2), hoverBorder, 2);
-    }
+        DynamicSpriteFont font = FontAssets.MouseText.Value;
+        const float padX = 18f;
+        const float padTop = 14f;
+        float innerWidth = Math.Max(120f, bounds.Width - padX * 2f);
+        float minLineH = font.LineSpacing * 0.86f;
 
-    int drawX = (int)(bounds.X + padX);
-    float cursorY = bounds.Y + padTop;
+        float prevInnerW = _activeCardInnerWidth;
+        _activeCardInnerWidth = innerWidth;
 
-    // 1. Анимированный заголовок карточки
-    var titleLine = new TooltipLine(ModContent.GetInstance<helluvia01>(), "ItemName", title)
-    {
-        OverrideColor = cfg.PrimaryColor
-    };
-    DynamicSpriteFont titleFont = cfg.CustomTitleFont ?? font;
-    float titleHeight = CardTitleHeight(cfg, titleFont, title, minLineH);
-    int titleInset = 0;
-    int titleY = (int)cursorY;
-    if (cfg.HeaderIcon is { } icon)
-    {
-        int iconY = (int)(cursorY + (titleHeight - HeaderIconSize) * 0.5f);
-        Rectangle iconBounds = new(drawX, iconY, HeaderIconSize, HeaderIconSize);
-        if (iconBounds.Contains(Main.MouseScreen.ToPoint()))
-            EffectDrawing.DrawPerkIconPentagram(Main.spriteBatch, iconBounds, cfg.PrimaryColor, cfg.DarkColor, cfg.HighlightColor);
-        Main.spriteBatch.Draw(icon.Value, iconBounds, Color.White);
-        titleInset = HeaderIconSize + HeaderIconGap;
-        titleY += (int)((titleHeight - titleFont.MeasureString(title).Y) * 0.5f);
-    }
-    var titleDrawable = new DrawableTooltipLine(titleLine, 0, drawX + titleInset, titleY, cfg.PrimaryColor);
-    DrawAnimatedTitle(titleDrawable, cfg, innerWidth - titleInset);
-    cursorY += titleHeight + 2f;
+        DrawRelicCardPanel(bounds, cfg);
 
-    // 2. Верхний разделитель с центральным кристаллом
-    if (cfg.ShowDivider)
-    {
-        var divLine = new TooltipLine(ModContent.GetInstance<helluvia01>(), PrefixTopDivider, " ");
-        var divDrawable = new DrawableTooltipLine(divLine, 1, drawX, (int)cursorY, Color.White);
-        DrawDivider(divDrawable, cfg, hasCenterDiamond: true);
-        cursorY += 22f;
-    }
-
-    // 3. Строки из cfg.Entries с переносом по ширине карточки
-    if (cfg.Entries is { Count: > 0 } entries)
-    {
-        Player player = Main.LocalPlayer;
-        bool seenFirstAbility = false;
-        bool inQuoteBlock = false;
-        int lineIdx = 2;
-
-        for (int i = 0; i < entries.Count; i++)
+        if (hoverGlow > 0.01f)
         {
-            TooltipEntry entry = entries[i];
-            string raw = entry.TextProvider(player);
-            string[] paragraphs = raw.Split('\n');
+            Texture2D pixel = TextureAssets.MagicPixel.Value;
+            Color hoverBorder = EffectDrawing.Emission(cfg.HighlightColor, 0.55f * hoverGlow);
+            DrawRectOutline(Main.spriteBatch, pixel, new Rectangle(bounds.X + 1, bounds.Y + 1, bounds.Width - 2, bounds.Height - 2), hoverBorder, 2);
+        }
 
-            for (int p = 0; p < paragraphs.Length; p++)
+        int drawX = (int)(bounds.X + padX);
+        float cursorY = bounds.Y + padTop;
+
+        var titleLine = new TooltipLine(ModContent.GetInstance<helluvia01>(), "ItemName", title)
+        {
+            OverrideColor = cfg.PrimaryColor
+        };
+        DynamicSpriteFont titleFont = cfg.CustomTitleFont ?? font;
+        float titleHeight = CardTitleHeight(cfg, titleFont, title, minLineH);
+        int titleInset = 0;
+        int titleY = (int)cursorY;
+        if (cfg.HeaderIcon is { } icon)
+        {
+            int iconY = (int)(cursorY + (titleHeight - HeaderIconSize) * 0.5f);
+            Rectangle iconBounds = new(drawX, iconY, HeaderIconSize, HeaderIconSize);
+            if (iconBounds.Contains(Main.MouseScreen.ToPoint()))
+                EffectDrawing.DrawPerkIconPentagram(Main.spriteBatch, iconBounds, cfg.PrimaryColor, cfg.DarkColor, cfg.HighlightColor);
+            Main.spriteBatch.Draw(icon.Value, iconBounds, Color.White);
+            titleInset = HeaderIconSize + HeaderIconGap;
+            titleY += (int)((titleHeight - titleFont.MeasureString(title).Y) * 0.5f);
+        }
+        var titleDrawable = new DrawableTooltipLine(titleLine, 0, drawX + titleInset, titleY, cfg.PrimaryColor);
+        DrawAnimatedTitle(titleDrawable, cfg, innerWidth - titleInset);
+        cursorY += titleHeight + 2f;
+
+        if (cfg.ShowDivider)
+        {
+            var divLine = new TooltipLine(ModContent.GetInstance<helluvia01>(), PrefixTopDivider, " ");
+            var divDrawable = new DrawableTooltipLine(divLine, 1, drawX, (int)cursorY, Color.White);
+            DrawDivider(divDrawable, cfg, hasCenterDiamond: true);
+            cursorY += 22f;
+        }
+
+        if (cfg.Entries is { Count: > 0 } entries)
+        {
+            Player player = Main.LocalPlayer;
+            bool seenFirstAbility = false;
+            bool inQuoteBlock = false;
+            int lineIdx = 2;
+
+            for (int i = 0; i < entries.Count; i++)
             {
-                float indentX = entry.Kind switch
+                TooltipEntry entry = entries[i];
+                string raw = entry.TextProvider(player);
+                string[] paragraphs = raw.Split('\n');
+
+                for (int p = 0; p < paragraphs.Length; p++)
                 {
-                    TooltipEntryKind.AbilityHeader => AbilityTextIndent,
-                    TooltipEntryKind.Bullet => BulletIndent,
-                    _ => 0f
-                };
-
-                string baseText = entry.Kind == TooltipEntryKind.Bullet && p == 0
-                    ? $"• {paragraphs[p]}"
-                    : paragraphs[p];
-
-                Color lineColor = entry.Color ?? (entry.Kind switch
-                {
-                    TooltipEntryKind.AbilityHeader => cfg.PrimaryColor,
-                    TooltipEntryKind.Quote => Color.Lerp(cfg.PrimaryColor, cfg.HighlightColor, 0.35f),
-                    _ => Color.White
-                });
-
-                if (entry.Kind == TooltipEntryKind.AbilityHeader)
-                {
-                    if (seenFirstAbility) cursorY += 6f;
-                    seenFirstAbility = true;
-                    inQuoteBlock = false;
-                }
-                else if (entry.Kind == TooltipEntryKind.Quote)
-                {
-                    if (!inQuoteBlock) cursorY += 6f;
-                    inQuoteBlock = true;
-                }
-                else
-                {
-                    inQuoteBlock = false;
-                }
-
-                // Перенос длинного текста под ширину карточки (WordwrapString возвращает массив с null-хвостом после lineAmount)
-                string[] visualLines = Utils.WordwrapString(baseText, font, (int)(innerWidth - indentX), 10, out int lineAmount);
-
-                for (int v = 0; v <= lineAmount && v < visualLines.Length; v++)
-                {
-                    if (string.IsNullOrEmpty(visualLines[v]))
-                        continue;
-
-                    if (cursorY + minLineH > bounds.Bottom - (cfg.ShowDivider ? 26f : 12f))
-                        break;
-
-                    float currentIndent = (entry.Kind == TooltipEntryKind.Bullet && v > 0)
-                        ? BulletContIndent
-                        : indentX;
-
-                    var dummyLine = new TooltipLine(ModContent.GetInstance<helluvia01>(), $"{PrefixBody}{lineIdx}", visualLines[v])
+                    float indentX = entry.Kind switch
                     {
-                        OverrideColor = lineColor
+                        TooltipEntryKind.AbilityHeader => AbilityTextIndent,
+                        TooltipEntryKind.Bullet => BulletIndent,
+                        _ => 0f
                     };
-                    var drawable = new DrawableTooltipLine(dummyLine, lineIdx++, drawX, (int)cursorY, lineColor);
 
-                    if (entry.Kind == TooltipEntryKind.AbilityHeader && v == 0)
-                        DrawAbilityBlockDecor(drawable, cfg);
+                    string baseText = entry.Kind == TooltipEntryKind.Bullet && p == 0
+                        ? $"• {paragraphs[p]}"
+                        : paragraphs[p];
+
+                    Color lineColor = entry.Color ?? (entry.Kind switch
+                    {
+                        TooltipEntryKind.AbilityHeader => cfg.PrimaryColor,
+                        TooltipEntryKind.Quote => Color.Lerp(cfg.PrimaryColor, cfg.HighlightColor, 0.35f),
+                        _ => Color.White
+                    });
+
+                    if (entry.Kind == TooltipEntryKind.AbilityHeader)
+                    {
+                        if (seenFirstAbility) cursorY += 6f;
+                        seenFirstAbility = true;
+                        inQuoteBlock = false;
+                    }
                     else if (entry.Kind == TooltipEntryKind.Quote)
-                        DrawQuoteDecor(drawable, cfg);
+                    {
+                        if (!inQuoteBlock) cursorY += 6f;
+                        inQuoteBlock = true;
+                    }
+                    else
+                    {
+                        inQuoteBlock = false;
+                    }
 
-                    TextSnippet[] snippets = ChatManager.ParseMessage(visualLines[v], lineColor).ToArray();
-                    ChatManager.ConvertNormalSnippets(snippets);
-                    DrawSnippets(font, snippets, drawX + currentIndent, cursorY);
+                    float firstMaxW = Math.Max(80f, innerWidth - indentX);
+                    float contMaxW = Math.Max(80f, innerWidth - (entry.Kind == TooltipEntryKind.Bullet ? BulletContIndent : indentX));
+                    List<TextSnippet[]> wrappedLines = WrapParsedSnippets(baseText, font, lineColor, firstMaxW, contMaxW, maxLines: 12);
 
-                    cursorY += Math.Max(ChatManager.GetStringSize(font, snippets, Vector2.One).Y, minLineH * 0.92f) + 1f;
+                    for (int v = 0; v < wrappedLines.Count; v++)
+                    {
+                        TextSnippet[] snippets = wrappedLines[v];
+                        if (snippets.Length == 0)
+                            continue;
+
+                        if (cursorY + minLineH > bounds.Bottom - (cfg.ShowDivider ? 26f : 12f))
+                            break;
+
+                        float currentIndent = (entry.Kind == TooltipEntryKind.Bullet && v > 0)
+                            ? BulletContIndent
+                            : indentX;
+
+                        var dummyLine = new TooltipLine(ModContent.GetInstance<helluvia01>(), $"{PrefixBody}{lineIdx}", " ")
+                        {
+                            OverrideColor = lineColor
+                        };
+                        var drawable = new DrawableTooltipLine(dummyLine, lineIdx++, drawX, (int)cursorY, lineColor);
+
+                        if (entry.Kind == TooltipEntryKind.AbilityHeader && v == 0)
+                            DrawAbilityBlockDecor(drawable, cfg);
+                        else if (entry.Kind == TooltipEntryKind.Quote)
+                            DrawQuoteDecor(drawable, cfg);
+
+                        DrawSnippets(font, snippets, drawX + currentIndent, cursorY);
+
+                        cursorY += Math.Max(ChatManager.GetStringSize(font, snippets, Vector2.One).Y, minLineH * 0.92f) + 1f;
+                    }
                 }
             }
         }
+
+        if (cfg.ShowDivider)
+        {
+            var botLine = new TooltipLine(ModContent.GetInstance<helluvia01>(), PrefixBottomDivider, " ");
+            var botDrawable = new DrawableTooltipLine(botLine, 99, drawX, bounds.Bottom - 24, Color.White);
+            DrawDivider(botDrawable, cfg, hasCenterDiamond: false);
+        }
+
+        _activeCardInnerWidth = prevInnerW;
     }
 
-    // 4. Нижний разделитель у основания карточки
-    if (cfg.ShowDivider)
-    {
-        var botLine = new TooltipLine(ModContent.GetInstance<helluvia01>(), PrefixBottomDivider, " ");
-        var botDrawable = new DrawableTooltipLine(botLine, 99, drawX, bounds.Bottom - 24, Color.White);
-        DrawDivider(botDrawable, cfg, hasCenterDiamond: false);
-    }
-
-    _activeCardInnerWidth = prevInnerW;
-}
     private static readonly RasterizerState CardScissor = new() { CullMode = CullMode.None, ScissorTestEnable = true };
 
-    // Общие точки входа для кодекса и других UI — единый визуал с карточками без дублирования
     internal static void DrawCardTitle(
         string title,
         int x,
@@ -1426,7 +1570,7 @@ public static void DrawCustomCard(Rectangle bounds, string title, TooltipProfile
                     count: compact ? 10 : 20, baseSpeed: 0.14f, sway: compact ? 5f : 7f, seed: seed + 404, intensity: intensity);
                 break;
 
-            default: // HereticInferno
+            default:
             {
                 DrawRisingCardEmbers(sb, area, bloom, diamond, bOrigin, dOrigin, primary, highlight,
                     count: compact ? 10 : 20, baseSpeed: 0.21f, sway: compact ? 6f : 11f, seed: seed + 606, intensity: intensity);
@@ -1518,6 +1662,7 @@ public static void DrawCustomCard(Rectangle bounds, string title, TooltipProfile
             return (x & 0x00FFFFFFu) / 16777216f;
         }
     }
+
     private static void DrawPentagramCardFrame(SpriteBatch sb, Rectangle rect, (Color Primary, Color Dark, Color Highlight) colors, float time, bool embedded)
     {
         Texture2D pixel = TextureAssets.MagicPixel.Value;
@@ -1555,6 +1700,7 @@ public static void DrawCustomCard(Rectangle bounds, string title, TooltipProfile
             );
         }
     }
+
     private static Vector2 MeasureWandSpellGrid(NoitaWandBase wand)
     {
         int cap = Math.Max(1, wand.SpellSlots.Length);
@@ -1575,7 +1721,6 @@ public static void DrawCustomCard(Rectangle bounds, string title, TooltipProfile
         Texture2D bloom = EffectDrawing.SoftBloomCircle;
         float offsetX = 0f;
 
-        // Выделенный слот Always Cast слева с вертикальным разделителем
         if (wand.BaseStats.AlwaysCast != SpellId.None)
         {
             var acDef = SpellRegistry.Get(wand.BaseStats.AlwaysCast);
@@ -1584,7 +1729,6 @@ public static void DrawCustomCard(Rectangle bounds, string title, TooltipProfile
 
             DrawSingleTooltipSpellSlot(sb, pixel, bloom, acRect, acItemType, acDef, labelTop: "AC", isAlwaysCast: true);
 
-            // Вертикальная черта-разделитель между Always Cast и основной колодой
             sb.Draw(pixel, new Rectangle(acRect.Right + 5, acRect.Y + 2, 2, WandGridSlotSize - 4), new Color(105, 255, 175, 165));
             offsetX = WandGridSlotSize + 12f;
         }
@@ -1624,10 +1768,10 @@ public static void DrawCustomCard(Rectangle bounds, string title, TooltipProfile
             : def?.Category switch
             {
                 SpellCategory.Projectile => new Color(175, 115, 255),
-                SpellCategory.Modifier   => new Color(85, 210, 255),
-                SpellCategory.Multicast  => new Color(255, 220, 100),
-                SpellCategory.Meta       => new Color(255, 95, 125),
-                _                        => new Color(62, 54, 78, 190)
+                SpellCategory.Modifier => new Color(85, 210, 255),
+                SpellCategory.Multicast => new Color(255, 220, 100),
+                SpellCategory.Meta => new Color(255, 95, 125),
+                _ => new Color(62, 54, 78, 190)
             };
 
         Color bgColor = def != null
@@ -1635,9 +1779,8 @@ public static void DrawCustomCard(Rectangle bounds, string title, TooltipProfile
             : new Color(11, 8, 18, 195);
 
         sb.Draw(pixel, rect, bgColor);
-        DrawRectOutline(sb, pixel, rect, borderColor, def != null || isAlwaysCast ? 1 : 1);
+        DrawRectOutline(sb, pixel, rect, borderColor, 1);
 
-        // Номер слота (или "AC") в верхнем левом углу
         Color topLabelCol = isAlwaysCast ? new Color(125, 255, 185) : new Color(130, 130, 155, 210);
         Utils.DrawBorderString(sb, labelTop, new Vector2(rect.X + 2, rect.Y + 1), topLabelCol, 0.48f);
 
@@ -1646,7 +1789,6 @@ public static void DrawCustomCard(Rectangle bounds, string title, TooltipProfile
 
         Color accent = def.AccentColor;
 
-        // Мягкое свечение под иконкой спелла
         sb.Draw(
             bloom,
             rect.Center.ToVector2(),
@@ -1667,7 +1809,6 @@ public static void DrawCustomCard(Rectangle bounds, string title, TooltipProfile
         Vector2 iconCenter = rect.Center.ToVector2() + new Vector2(0f, -1f);
         sb.Draw(tex, iconCenter, frame, accent, 0f, frame.Size() * 0.5f, iconScale, SpriteEffects.None, 0f);
 
-        // Короткий код спелла по нижнему краю (читается без открытия UI)
         Utils.DrawBorderString(sb, def.ShortCode, new Vector2(rect.X + 2, rect.Bottom - 11), accent, 0.44f);
     }
 }

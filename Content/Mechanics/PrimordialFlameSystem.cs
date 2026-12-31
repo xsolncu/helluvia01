@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using helluvia01.Content.Buffs;
 using helluvia01.Content.DamageClasses;
 using helluvia01.Content.Particles;
@@ -15,7 +16,7 @@ using Terraria.ModLoader;
 namespace helluvia01.Content.Mechanics;
 
 /// <summary>
-/// Per-player модификаторы Primordial Flame (для будущих аксессуаров, сетов и перков — точно как у TOXYN!).
+/// Per-player модификаторы Primordial Flame (включая силу эффекта для будущих артефактов).
 /// </summary>
 public sealed class PrimordialFlamePlayer : ModPlayer
 {
@@ -24,26 +25,35 @@ public sealed class PrimordialFlamePlayer : ModPlayer
     public float DurationMultiplier = 1f;
     public int BonusDefenseShred;
 
+    /// <summary>
+    /// Сила Primordial Flame игрока (по умолчанию 1.0f; будет усиливаться будущими артефактами).
+    /// Каждый живой стак снижает %DR и %броню цели на 0.1% * PrimordialFlameStrength.
+    /// </summary>
+    public float PrimordialFlameStrength = 1f;
+
     public override void ResetEffects()
     {
         DamageMultiplier = 1f;
         BonusMaxStacks = 0;
         DurationMultiplier = 1f;
         BonusDefenseShred = 0;
+        PrimordialFlameStrength = 1f;
     }
 
     public override void UpdateDead() => ResetEffects();
 }
 
 /// <summary>
-/// Единая точка наложения и расчёта сквозного дебаффа Primordial Flame:
-/// - Накапливается до 20+ стаков;
-/// - Мощно скейлится по всем этапам игры (Pre-HM -> Early HM -> Mechs -> Plantera -> Golem -> Moon Lord -> Post-ML Calamity/Infernum);
-/// - Срезает защиту цели (-6..-28+) и вызывает первородную вспышку каждые 10 стаков!
+/// Единая система сквозного дебаффа Primordial Flame (v2 — по аналогии с TOXYN):
+/// - Бесконечные независимые стаки (каждый стак тикает свой индивидуальный таймер и НЕ продлевает старые);
+/// - Скейлинг DoT по прогрессии мира (Vanilla + Calamity/Infernum);
+/// - Каждый стак дополнительно снижает %DR и %броню цели на 0.1% * PrimordialFlameStrength игрока!
 /// </summary>
 public static class PrimordialFlameSystem
 {
-    public const int BaseMaxStacks = 20;
+    public const int BaseMaxStacks = int.MaxValue;
+    public const float PercentShredPerStackPerStrength = 0.001f; // 0.1% за стак * силу Primordial Flame
+    public const float MaxPercentShred = 0.85f;
 
     private static bool TryCalamityDowned(string bossKey)
     {
@@ -53,16 +63,10 @@ public static class PrimordialFlameSystem
                 && cal.Call("GetBossDowned", bossKey) is bool downed)
                 return downed;
         }
-        catch
-        {
-            // Игнорируем, если версия Calamity не поддерживает строковый ключ
-        }
+        catch { }
         return false;
     }
 
-    /// <summary>
-    /// Возвращает глобальный множитель прогрессии мира для Primordial Flame (от 1.0x в Pre-HM до 18.0x в Endgame).
-    /// </summary>
     public static float EvaluateWorldProgressionMultiplier()
     {
         if (TryCalamityDowned("supremewitchcalamitas") || TryCalamityDowned("exomechs"))
@@ -88,21 +92,19 @@ public static class PrimordialFlameSystem
         return 0.72f;
     }
 
+    public static float EvaluatePercentDrAndDefenseShred(int stacks, float flameStrength = 1f)
+    {
+        if (stacks <= 0 || flameStrength <= 0f)
+            return 0f;
+        return Math.Clamp(stacks * PercentShredPerStackPerStrength * flameStrength, 0f, MaxPercentShred);
+    }
+
     public static int EvaluateDefenseShred(int stacks, int bonusShred = 0)
     {
         if (stacks <= 0)
             return 0;
-
-        float prog = EvaluateWorldProgressionMultiplier();
-        int baseShred = prog switch
-        {
-            >= 8.0f => 18,
-            >= 4.0f => 14,
-            >= 2.0f => 10,
-            >= 1.1f => 7,
-            _ => 4
-        };
-        return baseShred + (stacks / 2) + bonusShred;
+        int stackBonus = Math.Min(28, (int)MathF.Floor(MathF.Sqrt(stacks) * 2.0f));
+        return stackBonus + bonusShred;
     }
 
     public static void ApplyPrimordialFlame(
@@ -124,32 +126,37 @@ public static class PrimordialFlameSystem
             return;
 
         var pp = owner.GetModPlayer<PrimordialFlamePlayer>();
-        int maxStacks = BaseMaxStacks + Math.Max(0, pp.BonusMaxStacks);
         int finalDur = Math.Max(60, (int)MathF.Round(durationTicks * pp.DurationMultiplier));
+        float strength = MathF.Max(0.1f, pp.PrimordialFlameStrength);
 
         DamageClass cls = sourceClass ?? ModContent.GetInstance<OccultDamageClass>();
         float classMult = Math.Clamp(owner.GetTotalDamage(cls).ApplyTo(100f) / 100f, 0.75f, 8.0f);
         float effectivePower = Math.Clamp(weaponPotency, 0.4f, 4.0f) * classMult * pp.DamageMultiplier;
 
         int oldStacks = pf.Stacks;
-        pf.ApplyFrom(owner.whoAmI, stacks, maxStacks, finalDur, effectivePower, pp.BonusDefenseShred);
-        root.AddBuff(ModContent.BuffType<PrimordialFlameDebuff>(), finalDur);
+        pf.AddIndependentStacks(
+            ownerWhoAmI: owner.whoAmI,
+            addStacks: Math.Max(1, stacks),
+            durationTicks: finalDur,
+            effectivePower: effectivePower,
+            flameStrength: strength,
+            bonusShred: pp.BonusDefenseShred
+        );
 
-        // Первородная детонация при пересечении 10 и 20 стаков!
-        bool crossed10 = oldStacks < 10 && pf.Stacks >= 10;
-        bool crossed20 = oldStacks < maxStacks && pf.Stacks >= maxStacks;
-        if (crossed10 || crossed20)
-            TriggerPrimordialFlareBurst(root, owner, pf.Stacks, effectivePower, isFullCap: crossed20);
+        root.AddBuff(ModContent.BuffType<PrimordialFlameDebuff>(), Math.Max(2, pf.RemainingTicks));
+
+        if ((oldStacks / 10) < (pf.Stacks / 10) && pf.TryConsumeFlareBurstCooldown())
+            TriggerPrimordialFlareBurst(root, owner, pf.Stacks, effectivePower * strength, isMajor: pf.Stacks >= 20);
     }
 
-    private static void TriggerPrimordialFlareBurst(NPC target, Player owner, int stacks, float power, bool isFullCap)
+    private static void TriggerPrimordialFlareBurst(NPC target, Player owner, int stacks, float power, bool isMajor)
     {
         float prog = EvaluateWorldProgressionMultiplier();
-        int burstDmg = Math.Max(12, (int)MathF.Round((isFullCap ? 190f : 110f) * prog * power));
+        int burstDmg = Math.Max(12, (int)MathF.Round((isMajor ? 185f : 110f) * prog * power));
 
         if (owner.whoAmI == Main.myPlayer && owner.active)
         {
-            float rSq = (isFullCap ? 210f : 150f) * (isFullCap ? 210f : 150f);
+            float rSq = (isMajor ? 210f : 150f) * (isMajor ? 210f : 150f);
             for (int i = 0; i < Main.maxNPCs; i++)
             {
                 NPC n = Main.npc[i];
@@ -163,83 +170,190 @@ public static class PrimordialFlameSystem
                     continue;
 
                 int dir = n.Center.X >= target.Center.X ? 1 : -1;
-                owner.ApplyDamageToNPC(n, burstDmg, 2.5f, dir, crit: isFullCap, ModContent.GetInstance<OccultDamageClass>());
+                owner.ApplyDamageToNPC(n, burstDmg, 2.5f, dir, crit: isMajor, ModContent.GetInstance<OccultDamageClass>());
             }
         }
 
         if (!Main.dedServ)
         {
-            SoundEngine.PlaySound(SoundID.Item74 with { Pitch = isFullCap ? -0.25f : 0.05f, Volume = 0.80f }, target.Center);
-            EffectDrawing.SpawnParallaxNeedleWave(target.Center, isFullCap ? 22 : 14, 10f, 36f, new Color(255, 118, 24), new Color(255, 240, 192), 0.89f, 8, 17, isFullCap ? 1.38f : 1.12f);
-            ParticleSystem.SpawnBurst(EffectDrawing.PrimordialAshFlameParticle, target.Center, isFullCap ? 18 : 12, 4f, 14f, 0.80f, 1.55f);
-            ParticleSystem.SpawnBurst(EffectDrawing.PrimordialEmberSparkParticle, target.Center, isFullCap ? 14 : 9, 4.5f, 16f, 0.70f, 1.40f);
+            SoundEngine.PlaySound(SoundID.Item74 with { Pitch = isMajor ? -0.25f : 0.05f, Volume = 0.78f }, target.Center);
+            EffectDrawing.SpawnParallaxNeedleWave(target.Center, isMajor ? 22 : 14, 10f, 36f, new Color(255, 118, 24), new Color(255, 240, 192), 0.89f, 8, 17, isMajor ? 1.38f : 1.12f);
+            ParticleSystem.SpawnBurst(EffectDrawing.PrimordialAshFlameParticle, target.Center, isMajor ? 18 : 12, 4f, 14f, 0.80f, 1.55f);
+            ParticleSystem.SpawnBurst(EffectDrawing.PrimordialEmberSparkParticle, target.Center, isMajor ? 14 : 9, 4.5f, 16f, 0.70f, 1.40f);
         }
     }
 }
 
 public sealed class PrimordialFlameGlobalNPC : GlobalNPC
 {
-    private static readonly Color FlameVoid = new(14, 3, 6);
+    private struct StackInstance
+    {
+        public int RemainingTicks;
+        public float Power;
+        public float Strength;
+        public int OwnerWhoAmI;
+        public int BonusShred;
+    }
+
     private static readonly Color FlameBurgundy = new(198, 24, 36);
     private static readonly Color FlameOrange = new(255, 134, 28);
     private static readonly Color FlameCore = new(255, 242, 198);
 
     public override bool InstancePerEntity => true;
 
-    public int Stacks { get; private set; }
+    private readonly List<StackInstance> _instances = new();
+    private int _dotTickCounter;
+    private int _flareBurstCdTicks;
+
+    public int Stacks => _instances.Count;
     public int RemainingTicks { get; private set; }
     public int OwnerWhoAmI { get; private set; } = -1;
     public float EffectivePower { get; private set; } = 1f;
     public int BonusDefenseShred { get; private set; }
+    public float TotalPercentShred { get; private set; }
 
-    private int _dotTickCounter;
+    public bool TryConsumeFlareBurstCooldown()
+    {
+        if (_flareBurstCdTicks > 0)
+            return false;
+        _flareBurstCdTicks = 90;
+        return true;
+    }
 
-    public void ApplyFrom(int ownerWhoAmI, int addStacks, int maxStacks, int durationTicks, float effectivePower, int bonusShred)
+    public int ConsumeAllStacks()
+    {
+        int count = _instances.Count;
+        _instances.Clear();
+        RemainingTicks = 0;
+        BonusDefenseShred = 0;
+        TotalPercentShred = 0f;
+        EffectivePower = 1f;
+        return count;
+    }
+
+    public void AddIndependentStacks(int ownerWhoAmI, int addStacks, int durationTicks, float effectivePower, float flameStrength, int bonusShred)
     {
         OwnerWhoAmI = ownerWhoAmI;
-        Stacks = Math.Clamp(Stacks + Math.Max(1, addStacks), 1, Math.Max(1, maxStacks));
-        RemainingTicks = Math.Max(RemainingTicks, durationTicks);
-        EffectivePower = MathF.Max(EffectivePower * 0.92f, effectivePower);
-        BonusDefenseShred = Math.Max(BonusDefenseShred, bonusShred);
+        int dur = Math.Max(1, durationTicks);
+        float str = MathF.Max(0.1f, flameStrength);
+
+        for (int i = 0; i < addStacks; i++)
+        {
+            _instances.Add(new StackInstance
+            {
+                RemainingTicks = dur,
+                Power = effectivePower,
+                Strength = str,
+                OwnerWhoAmI = ownerWhoAmI,
+                BonusShred = bonusShred
+            });
+        }
+
+        if (dur > RemainingTicks)
+            RemainingTicks = dur;
+        if (bonusShred > BonusDefenseShred)
+            BonusDefenseShred = bonusShred;
+
+        RecalculateAggregateStats();
+    }
+
+    private void RecalculateAggregateStats()
+    {
+        int n = _instances.Count;
+        if (n <= 0)
+        {
+            TotalPercentShred = 0f;
+            EffectivePower = 1f;
+            return;
+        }
+
+        float sumPower = 0f;
+        float sumStrength = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            sumPower += _instances[i].Power;
+            sumStrength += _instances[i].Strength;
+        }
+        EffectivePower = sumPower / n;
+        TotalPercentShred = Math.Clamp(sumStrength * PrimordialFlameSystem.PercentShredPerStackPerStrength, 0f, PrimordialFlameSystem.MaxPercentShred);
     }
 
     public override void ModifyIncomingHit(NPC npc, ref NPC.HitModifiers modifiers)
     {
-        if (Stacks <= 0 || RemainingTicks <= 0)
+        if (_instances.Count <= 0 || TotalPercentShred <= 0f)
             return;
 
-        int shred = PrimordialFlameSystem.EvaluateDefenseShred(Stacks, BonusDefenseShred);
-        modifiers.Defense.Flat -= shred;
+        // Снижаем % брони и пробиваем %DR цели на 0.1% * PrimordialFlameStrength за каждый живой стак!
+        modifiers.Defense *= MathF.Max(0.15f, 1f - TotalPercentShred);
+        if (BonusDefenseShred > 0)
+            modifiers.Defense.Flat -= BonusDefenseShred;
+
+        modifiers.FinalDamage *= (1f + TotalPercentShred);
     }
 
     public override void PostAI(NPC npc)
     {
-        if (Stacks <= 0 || RemainingTicks <= 0)
+        if (_flareBurstCdTicks > 0)
+            _flareBurstCdTicks--;
+
+        if (_instances.Count <= 0)
         {
-            Stacks = 0;
             RemainingTicks = 0;
-            return;
-        }
-
-        RemainingTicks--;
-        if (RemainingTicks <= 0)
-        {
-            Stacks = 0;
-            EffectivePower = 1f;
             BonusDefenseShred = 0;
+            TotalPercentShred = 0f;
             return;
         }
 
-        // Тик первородного урона каждые 15 тиков (4 раза в секунду) с мощным скейлингом по миру!
+        int maxRem = 0;
+        int maxShred = 0;
+        float totalPower = 0f;
+        float totalStrength = 0f;
+
+        for (int i = _instances.Count - 1; i >= 0; i--)
+        {
+            StackInstance entry = _instances[i];
+            entry.RemainingTicks--;
+            if (entry.RemainingTicks <= 0)
+            {
+                int last = _instances.Count - 1;
+                if (i != last)
+                    _instances[i] = _instances[last];
+                _instances.RemoveAt(last);
+                continue;
+            }
+
+            _instances[i] = entry;
+            if (entry.RemainingTicks > maxRem) maxRem = entry.RemainingTicks;
+            if (entry.BonusShred > maxShred) maxShred = entry.BonusShred;
+            totalPower += entry.Power;
+            totalStrength += entry.Strength;
+        }
+
+        RemainingTicks = maxRem;
+        BonusDefenseShred = maxShred;
+
+        int aliveStacks = _instances.Count;
+        if (aliveStacks <= 0)
+        {
+            TotalPercentShred = 0f;
+            EffectivePower = 1f;
+            int buffIdx = npc.FindBuffIndex(ModContent.BuffType<PrimordialFlameDebuff>());
+            if (buffIdx >= 0)
+                npc.DelBuff(buffIdx);
+            return;
+        }
+
+        EffectivePower = totalPower / aliveStacks;
+        float avgStrength = totalStrength / aliveStacks;
+        TotalPercentShred = Math.Clamp(totalStrength * PrimordialFlameSystem.PercentShredPerStackPerStrength, 0f, PrimordialFlameSystem.MaxPercentShred);
+
         _dotTickCounter++;
         if (_dotTickCounter >= 15)
         {
             _dotTickCounter = 0;
             float prog = PrimordialFlameSystem.EvaluateWorldProgressionMultiplier();
-            // Формула DPS: на 10 стаках в Early HM (prog 1.18) ~ 145 DPS; на 20 стаках ~ 280 DPS;
-            // к Moon Lord (4.2x) ~ 950+ DPS; к Yharon/Endgame ~ 2800-4200+ DPS!
-            float stackFactor = MathF.Pow(Stacks, 0.92f);
-            float dps = (12.5f * stackFactor + 18f) * prog * EffectivePower;
+            float stackFactor = MathF.Pow(aliveStacks, 0.90f);
+            float dps = (12.0f * stackFactor + 15f) * prog * EffectivePower * avgStrength;
             int tickDmg = Math.Max(4, (int)MathF.Round(dps * 0.25f));
 
             if (OwnerWhoAmI >= 0 && OwnerWhoAmI < Main.maxPlayers)
@@ -247,7 +361,6 @@ public sealed class PrimordialFlameGlobalNPC : GlobalNPC
                 Player owner = Main.player[OwnerWhoAmI];
                 if (owner.active && OwnerWhoAmI == Main.myPlayer)
                 {
-                    // Пробивающий DoT-урон, игнорирующий мелкое снижение от брони
                     NPC.HitInfo hit = new()
                     {
                         Damage = tickDmg,
@@ -265,8 +378,8 @@ public sealed class PrimordialFlameGlobalNPC : GlobalNPC
 
         if (!Main.dedServ)
         {
-            Lighting.AddLight(npc.Center, new Vector3(1.05f, 0.34f, 0.10f) * Math.Clamp(0.45f + Stacks * 0.04f, 0.45f, 1.25f));
-            int rate = Stacks >= 12 ? 3 : 5;
+            Lighting.AddLight(npc.Center, new Vector3(1.05f, 0.28f, 0.10f) * Math.Clamp(0.45f + aliveStacks * 0.025f, 0.45f, 1.30f));
+            int rate = aliveStacks >= 20 ? 3 : 5;
             if (Main.GameUpdateCount % rate == 0)
             {
                 Vector2 pos = npc.position + new Vector2(Main.rand.NextFloat(npc.width), Main.rand.NextFloat(npc.height));
@@ -283,23 +396,25 @@ public sealed class PrimordialFlameGlobalNPC : GlobalNPC
 
     public override void DrawEffects(NPC npc, ref Color drawColor)
     {
-        if (Stacks > 0 && RemainingTicks > 0)
-            drawColor = Color.Lerp(drawColor, new Color(255, 118, 52), Math.Clamp(0.18f + Stacks * 0.015f, 0.18f, 0.42f));
+        if (_instances.Count > 0)
+            drawColor = Color.Lerp(drawColor, new Color(255, 108, 48), Math.Clamp(0.18f + _instances.Count * 0.012f, 0.18f, 0.44f));
     }
 
     public override void PostDraw(NPC npc, SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
     {
-        if (Main.dedServ || Stacks <= 0 || RemainingTicks <= 0 || OwnerWhoAmI != Main.myPlayer)
+        int s = _instances.Count;
+        if (Main.dedServ || s <= 0 || OwnerWhoAmI != Main.myPlayer)
             return;
 
-        string label = $"PF×{Stacks}";
+        string label = TotalPercentShred >= 0.001f
+            ? $"PF×{s} (-{TotalPercentShred * 100f:0.0}%)"
+            : $"PF×{s}";
         DynamicSpriteFont font = FontAssets.MouseText.Value;
-        Vector2 textSize = font.MeasureString(label);
-        Vector2 origin = textSize * 0.5f;
+        Vector2 origin = font.MeasureString(label) * 0.5f;
         Vector2 badgePos = npc.Top - screenPos + new Vector2(0f, -24f);
         float pulse = 0.5f + 0.5f * MathF.Sin(Main.GlobalTimeWrappedHourly * 10f);
-        Color textCol = Stacks >= 15 ? Color.Lerp(FlameOrange, FlameCore, pulse) : Color.Lerp(FlameBurgundy, FlameOrange, 0.55f + 0.45f * pulse);
-        float scale = Stacks >= 15 ? 0.88f : 0.76f;
+        Color textCol = s >= 25 ? Color.Lerp(FlameOrange, FlameCore, pulse) : Color.Lerp(FlameBurgundy, FlameOrange, 0.55f + 0.45f * pulse);
+        float scale = s >= 25 ? 0.86f : 0.76f;
 
         Color outline = new(14, 2, 4, 235);
         spriteBatch.DrawString(font, label, badgePos + new Vector2(-1.5f, 0f), outline, 0f, origin, scale, SpriteEffects.None, 0f);
@@ -310,9 +425,6 @@ public sealed class PrimordialFlameGlobalNPC : GlobalNPC
     }
 }
 
-/// <summary>
-/// Переиспользуемый слой IMeleeSwingLayer для наложения Primordial Flame любыми будущими оружиями через MeleeWeaponProfile!
-/// </summary>
 public sealed record ApplyPrimordialFlameOnHitLayer(
     int Stacks = 1,
     int DurationTicks = 6 * 60,

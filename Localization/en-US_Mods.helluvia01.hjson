@@ -547,6 +547,81 @@ Items: {
 		DisplayName: Sanguine Monolith
 		Tooltip: ""
 	}
+
+	EidolonRiftscythe: {
+		DisplayName: Eidolon Riftscythe
+		Tooltip: ""
+	}
+
+	SovereignsPantheon: {
+		DisplayName: Sovereigns Pantheon
+		Tooltip: ""
+	}
+
+	BloodstoneAnathema: {
+		DisplayName: Bloodstone Anathema
+		Tooltip: ""
+	}
+
+	ProfanedSanctumAegis: {
+		DisplayName: Profaned Sanctum Aegis
+		Tooltip: ""
+	}
+
+	ElysianSunbreaker: {
+		DisplayName: Elysian Sunbreaker
+		Tooltip: ""
+	}
+
+	CeaselessMaw: {
+		DisplayName: Ceaseless Maw
+		Tooltip: ""
+	}
+
+	AstralVoltbreaker: {
+		DisplayName: Astral Voltbreaker
+		Tooltip: ""
+	}
+
+	AetherialGodsplitter: {
+		DisplayName: Aetherial Godsplitter
+		Tooltip: ""
+	}
+
+	PoltergeistSeverance: {
+		DisplayName: Poltergeist Severance
+		Tooltip: ""
+	}
+
+	EclipseOfTheEnvoy: {
+		DisplayName: Eclipse Of The Envoy
+		Tooltip: ""
+	}
+
+	AuricPhoenixLance: {
+		DisplayName: Auric Phoenix Lance
+		Tooltip: ""
+	}
+
+	PrismHaloChakram: {
+		Tooltip: ""
+		DisplayName: Prism Halo Chakram
+	}
+
+	BrimstoneRequiemBell: {
+		DisplayName: Brimstone Requiem Bell
+		Tooltip: ""
+	}
+
+	ExoPilebunkerGauntlets: {
+		DisplayName: Exo Pilebunker Gauntlets
+		Tooltip: ""
+	}
+
+	HelluviaSovereignBlade: {
+		DisplayName: Helluvia Sovereign Blade
+		Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Sakura   {0} active   +{1}/frame   {2} skipped   update {3} ms   draw {4} ms
@@ -761,6 +836,16 @@ Keybinds: {
 	"Vector of Perdition Dash.DisplayName": Vector of  Perdition  Dash
 	"Kinetic Hook (Hold).DisplayName": Kinetic  Hook ( Hold)
 	MeleeWeaponParry.DisplayName: Melee Weapon Parry
+	"Pantheon: Swap to Luminite Greatmaul.DisplayName": Pantheon:  Swap to  Luminite  Greatmaul
+	"Pantheon: Swap to Stardust War-Scythe.DisplayName": Pantheon:  Swap to  Stardust  War- Scythe
+	"Pantheon: Swap to Nebula Dual Swords.DisplayName": Pantheon:  Swap to  Nebula  Dual  Swords
+	"Pantheon: Swap to Vortex War-Spear.DisplayName": Pantheon:  Swap to  Vortex  War- Spear
+	"Pantheon: Swap to Solar Greatsword.DisplayName": Pantheon:  Swap to  Solar  Greatsword
+	"Weapon Skill 1.DisplayName": Weapon  Skill 1
+	"Weapon Skill 2.DisplayName": Weapon  Skill 2
+	"Weapon Skill 3.DisplayName": Weapon  Skill 3
+	"Weapon Skill 4.DisplayName": Weapon  Skill 4
+	"Weapon Skill 5.DisplayName": Weapon  Skill 5
 }
 
 Projectiles: {
@@ -1137,6 +1222,100 @@ Projectiles: {
 	SanguineCrissCrossHoldout.DisplayName: Sanguine Criss Cross Holdout
 	SanguineDouble360Holdout.DisplayName: Sanguine Double360 Holdout
 	SanguineKillAura3DHoldout.DisplayName: Sanguine Kill Aura3 D Holdout
+	EidolonPortalScythe.DisplayName: Eidolon Portal Scythe
+	EidolonRiftDashHoldout.DisplayName: Eidolon Rift Dash Holdout
+	EidolonScytheComboHoldout.DisplayName: Eidolon Scythe Combo Holdout
+	EidolonUnderScytheStrike.DisplayName: Eidolon Under Scythe Strike
+	EidolonUppercutHoldout.DisplayName: Eidolon Uppercut Holdout
+	PantheonComboHoldout.DisplayName: Pantheon Combo Holdout
+	PantheonElementalShard.DisplayName: Pantheon Elemental Shard
+	PantheonSwapAttackHoldout.DisplayName: Pantheon Swap Attack Holdout
+	PantheonWheelSelectorHoldout.DisplayName: Pantheon Wheel Selector Holdout
+	PantheonComboFinisherHoldout.DisplayName: Pantheon Combo Finisher Holdout
+	BloodstoneAnathemaSwingHoldout.DisplayName: Bloodstone Anathema Swing Holdout
+	BloodstoneHomingScythe.DisplayName: Bloodstone Homing Scythe
+	BloodstoneVortexBlinkHoldout.DisplayName: Bloodstone Vortex Blink Holdout
+	BloodstoneFullScreenReapHoldout.DisplayName: Bloodstone Full Screen Reap Holdout
+	ProfanedAegisBlockHoldout.DisplayName: Profaned Aegis Block Holdout
+	ProfanedCounterStrikeHoldout.DisplayName: Profaned Counter Strike Holdout
+	ProfanedSwordComboHoldout.DisplayName: Profaned Sword Combo Holdout
+	ElysianCrescent3DProjectile.DisplayName: Elysian Crescent3 D Projectile
+	ElysianSunbreakerComboHoldout.DisplayName: Elysian Sunbreaker Combo Holdout
+	ElysianSunbreakerRmbHoldout.DisplayName: Elysian Sunbreaker Rmb Holdout
+	CeaselessArenaBlackHole.DisplayName: Ceaseless Arena Black Hole
+	CeaselessArenaHoleDashHoldout.DisplayName: Ceaseless Arena Hole Dash Holdout
+	CeaselessHomingBlackHole.DisplayName: Ceaseless Homing Black Hole
+	CeaselessMawComboHoldout.DisplayName: Ceaseless Maw Combo Holdout
+	CeaselessMawRmbHoldout.DisplayName: Ceaseless Maw Rmb Holdout
+	CeaselessVoidCounterStrike.DisplayName: Ceaseless Void Counter Strike
+	CeaselessDashVerticalSlash.DisplayName: Ceaseless Dash Vertical Slash
+	AstralThrownAnchorDagger.DisplayName: Astral Thrown Anchor Dagger
+	AstralVoltbreakerComboHoldout.DisplayName: Astral Voltbreaker Combo Holdout
+	AstralVoltbreakerSkillHoldout.DisplayName: Astral Voltbreaker Skill Holdout
+	StormMistCloudProjectile.DisplayName: Storm Mist Cloud Projectile
+	GodsplitterComboHoldout.DisplayName: Godsplitter Combo Holdout
+	GodsplitterLaserBeam.DisplayName: Godsplitter Laser Beam
+	GodsplitterSkillHoldout.DisplayName: Godsplitter Skill Holdout
+	GodsplitterDevourerSerpent.DisplayName: Godsplitter Devourer Serpent
+	PoltergeistComboHoldout.DisplayName: Poltergeist Combo Holdout
+	PoltergeistHomingSoul.DisplayName: Poltergeist Homing Soul
+	PoltergeistPhantomTwin.DisplayName: Poltergeist Phantom Twin
+	PoltergeistSkillHoldout.DisplayName: Poltergeist Skill Holdout
+	EclipseOdachiComboHoldout.DisplayName: Eclipse Odachi Combo Holdout
+	EclipseSkillHoldout.DisplayName: Eclipse Skill Holdout
+	SignusAssassinClone.DisplayName: Signus Assassin Clone
+	SignusCosmicLantern.DisplayName: Signus Cosmic Lantern
+	SignusShadowEchoSlash.DisplayName: Signus Shadow Echo Slash
+	YharonAutoAimLunge.DisplayName: Yharon Auto Aim Lunge
+	YharonFlarenadoPillar.DisplayName: Yharon Flarenado Pillar
+	YharonLanceComboHoldout.DisplayName: Yharon Lance Combo Holdout
+	YharonSolarCounterSpear.DisplayName: Yharon Solar Counter Spear
+	YharonSolarLaserBeam.DisplayName: Yharon Solar Laser Beam
+	YharonSuperStrikeDirector.DisplayName: Yharon Super Strike Director
+	YharonPhoenixFeatherProj.DisplayName: Yharon Phoenix Feather Proj
+	ExoTriLensSuperLaser.DisplayName: Exo Tri Lens Super Laser
+	ExoDeployedChakram.DisplayName: Exo Deployed Chakram
+	ExoChakramWarpCleaveHoldout.DisplayName: Exo Chakram Warp Cleave Holdout
+	ExoChakramComboHoldout.DisplayName: Exo Chakram Combo Holdout
+	ExoSuperFastChakram.DisplayName: Exo Super Fast Chakram
+	ExoPrismArrayHoldout.DisplayName: Exo Prism Array Holdout
+	ExoArrayHomingChakram.DisplayName: Exo Array Homing Chakram
+	ExoRecallVertical360Slash.DisplayName: Exo Recall Vertical360 Slash
+	ExoHoloLaserHoldout.DisplayName: Exo Holo Laser Holdout
+	ExoDashLaunchedChakram.DisplayName: Exo Dash Launched Chakram
+	ExoHoloAnchorBeacon.DisplayName: Exo Holo Anchor Beacon
+	ExoMiniApolloDrone.DisplayName: Exo Mini Apollo Drone
+	ExoOrbitalStrikeDirector.DisplayName: Exo Orbital Strike Director
+	ExoTwinCombatDrone.DisplayName: Exo Twin Combat Drone
+	BrimstoneBellComboHoldout.DisplayName: Brimstone Bell Combo Holdout
+	BrimstoneBellOfDoom.DisplayName: Brimstone Bell Of Doom
+	BrimstoneCathedralRequiem.DisplayName: Brimstone Cathedral Requiem
+	BrimstoneCenserVortexHoldout.DisplayName: Brimstone Censer Vortex Holdout
+	BrimstoneCinderOrb.DisplayName: Brimstone Cinder Orb
+	BrimstoneTollingAnchorBell.DisplayName: Brimstone Tolling Anchor Bell
+	BrimstoneParryCounterBell.DisplayName: Brimstone Parry Counter Bell
+	ExoGauntletComboHoldout.DisplayName: Exo Gauntlet Combo Holdout
+	ExoGauntletParabolicDiveHoldout.DisplayName: Exo Gauntlet Parabolic Dive Holdout
+	ExoGauntletSkybreakerHoldout.DisplayName: Exo Gauntlet Skybreaker Holdout
+	ExoGauntletWeaveRushHoldout.DisplayName: Exo Gauntlet Weave Rush Holdout
+	ExoThrownLaserGauntlet.DisplayName: Exo Thrown Laser Gauntlet
+	ExoGauntletDashPunchHoldout.DisplayName: Exo Gauntlet Dash Punch Holdout
+	CalamityScytheDualSpinHoldout.DisplayName: Calamity Scythe Dual Spin Holdout
+	CalamityScytheFlurryHoldout.DisplayName: Calamity Scythe Flurry Holdout
+	CalamityScythePhantomLungeHoldout.DisplayName: Calamity Scythe Phantom Lunge Holdout
+	CalamityScytheRecallHoldout.DisplayName: Calamity Scythe Recall Holdout
+	CalamityScytheShadowClone.DisplayName: Calamity Scythe Shadow Clone
+	CalamityScytheShadowDashHoldout.DisplayName: Calamity Scythe Shadow Dash Holdout
+	HelluviaCrimsonRiftWave.DisplayName: Helluvia Crimson Rift Wave
+	HelluviaFlagshipComboHoldout.DisplayName: Helluvia Flagship Combo Holdout
+	HelluviaFlagshipSkill1Holdout.DisplayName: Helluvia Flagship Skill1 Holdout
+	HelluviaFlagshipSkill2Holdout.DisplayName: Helluvia Flagship Skill2 Holdout
+	HelluviaFlagshipSkill3Holdout.DisplayName: Helluvia Flagship Skill3 Holdout
+	HelluviaFlagshipSkill4Holdout.DisplayName: Helluvia Flagship Skill4 Holdout
+	HelluviaFlagshipSkill5Holdout.DisplayName: Helluvia Flagship Skill5 Holdout
+	HelluviaFlagshipSkill2RecastHoldout.DisplayName: Helluvia Flagship Skill2 Recast Holdout
+	HelluviaFlagshipSkill3BeamHoldout.DisplayName: Helluvia Flagship Skill3 Beam Holdout
+	HelluviaFlagshipDashSpinHoldout.DisplayName: Helluvia Flagship Dash Spin Holdout
 }
 
 MonsterAffixes: {

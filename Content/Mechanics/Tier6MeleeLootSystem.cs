@@ -8,7 +8,7 @@ using Terraria.ModLoader;
 namespace helluvia01.Content.Mechanics;
 
 /// <summary>
-/// Регистрация дропа оружий Тира 6 (Late Hardmode: Golem / Plaguebringer Goliath / Empress / Ravager / Cultist).
+/// Регистрация дропа всех 5 оружий Тира 6 (Late Hardmode: Golem / Plaguebringer Goliath / Lunatic Cultist).
 /// </summary>
 public sealed class Tier6MeleeBossLootNPC : GlobalNPC
 {
@@ -18,6 +18,7 @@ public sealed class Tier6MeleeBossLootNPC : GlobalNPC
         int plaguevector = ModContent.ItemType<PlaguevectorStinger>();
         int tectonicMonolith = ModContent.ItemType<TectonicMonolith>();
         int sanguineMonolith = ModContent.ItemType<SanguineMonolith>();
+        int eidolonRiftscythe = ModContent.ItemType<EidolonRiftscythe>();
 
         // 1. Shadow Step -> Post-Golem (Golem + редкий дроп с Reaper во время Солнечного Затмения)
         MeleeCrossMod.TryAddBossLoot(npc, npcLoot, NPCID.Golem, shadowStep, chanceDenominator: 3);
@@ -40,6 +41,9 @@ public sealed class Tier6MeleeBossLootNPC : GlobalNPC
         MeleeCrossMod.TryAddBossLoot(npc, npcLoot, NPCID.Golem, sanguineMonolith, chanceDenominator: 3);
         if (npc.type is NPCID.Mothron or NPCID.Psycho)
             npcLoot.Add(ItemDropRule.Common(sanguineMonolith, 18));
+
+        // 5. Eidolon Riftscythe -> Post-Lunatic Cultist!
+        MeleeCrossMod.TryAddBossLoot(npc, npcLoot, NPCID.CultistBoss, eidolonRiftscythe, chanceDenominator: 2);
     }
 }
 
@@ -51,6 +55,7 @@ public sealed class Tier6MeleeBossBagLootItem : GlobalItem
         int plaguevector = ModContent.ItemType<PlaguevectorStinger>();
         int tectonicMonolith = ModContent.ItemType<TectonicMonolith>();
         int sanguineMonolith = ModContent.ItemType<SanguineMonolith>();
+        int eidolonRiftscythe = ModContent.ItemType<EidolonRiftscythe>();
 
         MeleeCrossMod.TryAddBagLoot(item, itemLoot, ItemID.GolemBossBag, shadowStep, chanceDenominator: 3);
 
@@ -59,5 +64,6 @@ public sealed class Tier6MeleeBossBagLootItem : GlobalItem
 
         MeleeCrossMod.TryAddBagLoot(item, itemLoot, ItemID.GolemBossBag, tectonicMonolith, chanceDenominator: 3);
         MeleeCrossMod.TryAddBagLoot(item, itemLoot, ItemID.GolemBossBag, sanguineMonolith, chanceDenominator: 3);
+        MeleeCrossMod.TryAddBagLoot(item, itemLoot, ItemID.CultistBossBag, eidolonRiftscythe, chanceDenominator: 2);
     }
 }

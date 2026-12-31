@@ -20,12 +20,12 @@ namespace helluvia01.Content.Items.Weapons.Melee;
 /// </summary>
 public sealed class AshenCalamityKatanaPlayer : ModPlayer
 {
-    public const int RmbChainWindowTicks = 2 * 60;          // 2.0 сек окно визуальной 4-шаговой серии ПКМ
-    public const int RmbEscalationWindowTicks = 90;         // Ровно 1.5 сек окно эскалации (+300% за каждый след. ПКМ!)
-    public const int LmbRmbCooldownReduceTicks = 18;        // 0.3 сек снижения КД ПКМ за ЛКМ!
+    public const int RmbChainWindowTicks = 2 * 60;      // 2.0 сек окно визуальной 4-шаговой серии ПКМ
+    public const int RmbEscalationWindowTicks = 90;     // Ровно 1.5 сек окно эскалации (+300% за каждый след. ПКМ!)
+    public const int LmbRmbCooldownReduceTicks = 18;    // 0.3 сек снижения КД ПКМ за ЛКМ!
     public const float DashProjectileDamageReduction = 0.45f;
 
-    public int NextRmbStage { get; private set; } // 0=Horiz, 1=Opposite Diagonal, 2=Horiz, 3=Vertical!
+    public int NextRmbStage { get; private set; }       // 0=Horiz, 1=Opposite Diagonal, 2=Horiz, 3=Vertical!
     public int RmbEscalationStreak { get; private set; }
     private int _rmbWindowTimer;
     private int _rmbEscalationTimer;
@@ -89,7 +89,6 @@ public sealed class AshenCalamityKatanaPlayer : ModPlayer
             escalationIndex = 0;
             RmbEscalationStreak = 1;
         }
-        // Запас на длительность самого рывка + чистые 1.5 сек после удара
         _rmbEscalationTimer = RmbEscalationWindowTicks + 35;
         return stage;
     }
@@ -154,7 +153,6 @@ public sealed class AshenCalamityKatanaPlayer : ModPlayer
         else if (_recentlyAttackingTicks > 0)
             _recentlyAttackingTicks--;
 
-        // Сохраняем текущую стойку покоя у пояса (руки держат катану, вокруг тлеет пепел и угли)!
         if (holding && !inAttackProj && !IsRecentlyAttacking)
         {
             float breath = MathF.Sin(Main.GlobalTimeWrappedHourly * 2.1f) * 0.025f;
@@ -191,7 +189,7 @@ public sealed class AshenCalamityKatanaPlayer : ModPlayer
 }
 
 /// <summary>
-/// Единый PlayerDrawLayer для Ashen Calamity Katana (BeforeParent(ArmOverItem)):
+/// Единый PlayerDrawLayer для Ashen Calamity Katana (Between(Torso, ArmOverItem)):
 /// рисует спрайт катаны И в покое, И во время всех атак ЛКМ/ПКМ строго ПЕРЕД слоем передней руки ArmOverItem,
 /// гарантируя, что ладонь персонажа всегда лежит ПОВЕРХ рукояти!
 /// </summary>
@@ -236,7 +234,6 @@ public sealed class AshenKatanaDrawLayer : PlayerDrawLayer
             return;
         }
 
-        // Стойка покоя / прицеливание телеграфа у пояса — рукоять строго в ладони ПОД ArmOverItem!
         float breath = MathF.Sin(Main.GlobalTimeWrappedHourly * 2.1f) * 0.02f;
         bool flip = p.direction < 0;
         float frontArmRot = (0.42f + breath) * p.direction;
@@ -257,7 +254,7 @@ public sealed class AshenKatanaDrawLayer : PlayerDrawLayer
 
 /// <summary>
 /// Ashen Calamity Katana — Tier 5 #2 (Post-Calamitas Clone, DamageClass.Melee, PrimordialFlame).
-/// Размашистые пепельно-алые взмахи плазмы со взрывами по шлейфу + 4-зарядный ПКМ-телеграф рывок!
+/// Размашистые пепельно-алые взмахи плазмы + 4-зарядный ПКМ-телеграф рывок (взрывы убраны для чистой видимости!).
 /// </summary>
 public sealed class AshenCalamityKatana : CustomMeleeWeapon
 {
@@ -310,7 +307,7 @@ public sealed class AshenCalamityKatana : CustomMeleeWeapon
         SheenColor = BurntOrange,
         SwingSound = SoundID.Item71 with { Pitch = 0.18f, PitchVariance = 0.14f, Volume = 0.88f },
 
-        IdleStance = null, // Рисуется через AshenKatanaIdleLayer (обнажённый клинок в низкой стойке у пояса)!
+        IdleStance = null,
 
         Charges = new ItemChargesProfile(
             MaxCharges: 4,
@@ -335,15 +332,15 @@ public sealed class AshenCalamityKatana : CustomMeleeWeapon
             DividerWidth: 510f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — 4-Step Ashen Plasma Slashes & Detonating Trails (Primordial Flame)", BurntOrange),
-                TooltipEntry.Text("Heavy angled-horizontal crimson plasma slashes (~415–515px) igniting [c/FF721A:ashen-crimson explosions]\nand stacking [c/FFF0C0:Primordial Flame]. Each LMB hit reduces RMB cooldown by [c/FF721A:0.3s]."),
+                TooltipEntry.Ability("LMB — 4-Step Ashen Plasma Slashes (Primordial Flame)", BurntOrange),
+                TooltipEntry.Text("Heavy angled-horizontal crimson plasma slashes (~415–515px) that stack [c/FFF0C0:Primordial Flame].\nEach LMB hit reduces RMB cooldown by [c/FF721A:0.3s]."),
 
                 TooltipEntry.Ability("RMB (4 Charges • 5s CD • 2s Chain) — Telegraphed Calamity Dash Cleave", DeepCrimson),
                 TooltipEntry.Text("Hold RMB to aim a [c/FFF0C0:dash telegraph]; release to dash & unleash a colossal cleave dealing\n[c/FF721A:+300% bonus dmg], escalating [c/FFF0C0:+300% per follow-up RMB within 1.5s]."),
                 TooltipEntry.Bullet("[c/FFF0C0:Dash Defense:] Immune to [c/FF721A:contact damage] and takes [c/FFF0C0:45% less projectile damage] during dashes."),
 
                 TooltipEntry.Quote(
-                    "«Held low in smoldering ash—raised only to leave a line of craters across the horizon.»"
+                    "«Held low in smoldering ash—raised only to carve a clean line across the horizon.»"
                 )
             }
         )

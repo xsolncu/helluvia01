@@ -14,212 +14,11 @@ using Terraria.ModLoader;
 namespace helluvia01.Content.Projectiles;
 
 /// <summary>
-/// Мощный пепельно-алый катаклизменный взрыв, прокатывающийся волной вдоль шлейфов Ashen Calamity Katana!
-/// ai[0] = задержка перед детонацией (тики), ai[1] = масштаб взрыва (0.85..1.65), ai[2] > 0.5f = вертикальный алый разлом!
-/// </summary>
-public sealed class AshenTrailExplosion : ModProjectile
-{
-    public override string Texture => "Terraria/Images/MagicPixel";
-
-    private const int BlastDurationTicks = 20;
-
-    private static readonly Color AshDark = new(4, 1, 3);
-    private static readonly Color DeepCrimson = new(238, 16, 30);
-    private static readonly Color BurntOrange = new(255, 114, 26);
-    private static readonly Color EmberCore = new(255, 240, 192);
-
-    private static readonly EffectDrawing.BurningShockwaveProfile AshenBlastWave =
-        EffectDrawing.BurningShockwaveProfile.RubyConstellation with
-        {
-            CoreColor = EmberCore,
-            MidColor = BurntOrange,
-            TrailColor = AshDark,
-            StartRadiusPx = 16f,
-            MaxRadiusPx = 188f,
-            EdgeThicknessPx = 22f,
-            TrailLengthPx = 92f,
-            EdgeJaggednessPx = 18f,
-            NoiseFrequency = 9.2f,
-            TrailTurbulence = 0.78f,
-            FlowSpeed = 6.4f,
-            ExpandEasePower = 2.15f
-        };
-
-    private int DelayTicks => Math.Max(0, (int)Projectile.ai[0]);
-    private float BlastScale => Math.Clamp(Projectile.ai[1] <= 0.01f ? 1.0f : Projectile.ai[1], 0.80f, 1.75f);
-    private bool HasCrimsonPillar => Projectile.ai[2] > 0.5f;
-
-    private int _age;
-    private int _blastAge;
-    private bool _detonated;
-
-    public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 850;
-
-    public override void SetDefaults()
-    {
-        Projectile.width = 56;
-        Projectile.height = 56;
-        Projectile.friendly = true;
-        Projectile.DamageType = DamageClass.Melee;
-        Projectile.penetrate = -1;
-        Projectile.tileCollide = false;
-        Projectile.ignoreWater = true;
-        Projectile.usesLocalNPCImmunity = true;
-        Projectile.localNPCHitCooldown = -1;
-        Projectile.timeLeft = 44;
-    }
-
-    public override bool ShouldUpdatePosition() => false;
-    public override bool? CanDamage() => (_detonated && _blastAge <= 6) ? null : false;
-
-    public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
-    {
-        if (!_detonated)
-            return false;
-
-        float r = 128f * BlastScale;
-        Vector2 near = Vector2.Clamp(Projectile.Center, targetHitbox.TopLeft(), targetHitbox.BottomRight());
-        return Vector2.DistanceSquared(near, Projectile.Center) <= r * r;
-    }
-
-    public override void ModifyHitNPC(NPC target, ref NPC.HitModifiers modifiers)
-    {
-        modifiers.ArmorPenetration += 18;
-    }
-
-    public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone)
-    {
-        Player owner = Main.player[Projectile.owner];
-        PrimordialFlameSystem.ApplyPrimordialFlame(
-            target, owner, stacks: 1, durationTicks: 7 * 60, weaponPotency: 1.45f, sourceClass: DamageClass.Melee
-        );
-        MeleeHitEffects.OnHit(Projectile, target, hit, ModContent.ItemType<AshenCalamityKatana>());
-    }
-
-    public override void AI()
-    {
-        _age++;
-        if (!_detonated)
-        {
-            if (_age >= DelayTicks)
-            {
-                _detonated = true;
-                _blastAge = 0;
-                Projectile.timeLeft = BlastDurationTicks;
-
-                if (!Main.dedServ)
-                {
-                    SoundEngine.PlaySound(SoundID.Item14 with { Pitch = Main.rand.NextFloat(-0.22f, 0.05f), Volume = 0.56f }, Projectile.Center);
-                    if (HasCrimsonPillar)
-                        SoundEngine.PlaySound(SoundID.Item74 with { Pitch = -0.25f, Volume = 0.52f }, Projectile.Center);
-
-                    EffectDrawing.SpawnParallaxNeedleWave(
-                        Projectile.Center, (int)(16 * BlastScale), 10f, 38f * BlastScale,
-                        BurntOrange, EmberCore, 0.89f, 8, 16, 1.24f * BlastScale
-                    );
-                    ParticleSystem.SpawnBurst(EffectDrawing.AshenFlameNeedleParticle, Projectile.Center, (int)(8 * BlastScale), 5f, 18f, 0.80f, 1.48f);
-                    ParticleSystem.SpawnBurst(EffectDrawing.AshenCinderFlakeParticle, Projectile.Center, (int)(10 * BlastScale), 3.5f, 13f, 0.78f, 1.50f);
-                    ParticleSystem.SpawnBurst(EffectDrawing.AshenEmberSparkParticle, Projectile.Center, (int)(9 * BlastScale), 4.5f, 16f, 0.72f, 1.42f);
-                }
-            }
-            return;
-        }
-
-        _blastAge++;
-        if (!Main.dedServ)
-            Lighting.AddLight(Projectile.Center, new Vector3(1.42f, 0.44f, 0.16f) * (1f - _blastAge / (float)BlastDurationTicks));
-    }
-
-    public override bool PreDraw(ref Color lightColor)
-    {
-        if (Main.dedServ)
-            return false;
-
-        float time = Main.GlobalTimeWrappedHourly;
-
-        if (!_detonated)
-        {
-            float prep = MathHelper.Clamp(_age / (float)Math.Max(1, DelayTicks), 0f, 1f);
-            EffectDrawing.DrawSharpCrossFlare(
-                screenPos: Projectile.Center - Main.screenPosition,
-                forwardRotation: 0.78f + prep * 0.5f,
-                progress: 0.22f,
-                maxLengthPx: 76f * BlastScale * prep,
-                maxThicknessPx: 8.5f,
-                darkColor: AshDark,
-                glowColor: DeepCrimson,
-                coreColor: EmberCore,
-                opacity: 0.88f * prep,
-                crossRatio: 0.90f
-            );
-            return false;
-        }
-
-        float p = MathHelper.Clamp(_blastAge / (float)BlastDurationTicks, 0f, 1f);
-        float fade = 1f - p * p;
-
-        // 1. Внутренняя тёмно-ало-оранжевая корона лучей из эпицентра взрыва!
-        EffectDrawing.DrawSapphireRays(
-            Main.spriteBatch,
-            Projectile.Center - Main.screenPosition,
-            diameterPx: MathHelper.Lerp(68f, 225f, p) * BlastScale,
-            rotation: time * 3.2f + Projectile.identity,
-            outerColor: AshDark,
-            innerColor: DeepCrimson,
-            coreColor: EmberCore,
-            intensity: 0.95f * fade,
-            rayDensity: 1.48f,
-            coreRadius: 0.16f
-        );
-
-        // 2. Разрывающаяся ударная волна первородного пламени
-        var scaledWave = AshenBlastWave with { MaxRadiusPx = 186f * BlastScale };
-        EffectDrawing.DrawBurningShockwave(Main.spriteBatch, Projectile.Center, p, in scaledWave, opacity: 1.14f);
-
-        // 3. Для усиленных взрывов ПКМ / 360° — стремительный вертикальный огненно-чёрный разлом!
-        if (HasCrimsonPillar)
-        {
-            EffectDrawing.DrawLiquidElementArc(
-                Main.spriteBatch,
-                worldCenter: Projectile.Center,
-                rotation: MathHelper.PiOver2,
-                lengthPx: 270f * BlastScale,
-                widthPx: 64f * BlastScale * fade,
-                opacity: 0.88f * fade,
-                seed: Projectile.identity * 5.7f,
-                darkColor: AshDark,
-                midColor: DeepCrimson,
-                coreColor: BurntOrange,
-                flowSpeed: 14.5f,
-                turbulence: 1.42f,
-                heat: 0.90f
-            );
-        }
-
-        // 4. Яркое перекрестие взрыва
-        EffectDrawing.DrawSharpCrossFlare(
-            screenPos: Projectile.Center - Main.screenPosition,
-            forwardRotation: Projectile.identity * 0.7f,
-            progress: p,
-            maxLengthPx: 245f * BlastScale,
-            maxThicknessPx: 20f * BlastScale,
-            darkColor: AshDark,
-            glowColor: BurntOrange,
-            coreColor: EmberCore,
-            opacity: fade,
-            crossRatio: 0.88f
-        );
-
-        return false;
-    }
-}
-
-/// <summary>
-/// ЛКМ Ashen Calamity Katana — сверхдрайвовая 4-шаговая серия алой плазмы и чёрных молний:
-/// 0: Стремительный низкий наклонно-горизонтальный разрез (-14°, 415px) + микро-шаг вперёд + 3 взрыва + молнии;
-/// 1: Обратный восходящий наклонно-горизонтальный разрез (+16°, 435px) + микро-шаг + 4 взрыва + дуговой CrossFlare;
-/// 2: Двойной хлёсткий X-перехлёст (-13° -> +13°, 455px) + вспышка SapphireRays + 4 взрыва + чёрно-оранжевые молнии;
-/// 3: Кольцевой 360° финишер Катаклизма (515px) + 3D-печать CelestialOccult + двойной плазменный вихрь + 8 взрывов!
+/// ЛКМ Ashen Calamity Katana — 4-шаговая серия алой плазмы и чёрных молний (взрывы полностью убраны для чистой видимости!):
+/// 0: Стремительный низкий наклонно-горизонтальный разрез (-14°, 415px);
+/// 1: Обратный восходящий наклонно-горизонтальный разрез (+16°, 435px);
+/// 2: Двойной хлёсткий X-перехлёст (-13° -> +13°, 455px);
+/// 3: Кольцевой 360° финишер Катаклизма (515px) + 3D-печать CelestialOccult!
 /// </summary>
 public sealed class AshenKatanaComboHoldout : ModProjectile
 {
@@ -243,7 +42,6 @@ public sealed class AshenKatanaComboHoldout : ModProjectile
     private int _swingDir = 1;
     private float _planeRot;
     private float _scaleY = 0.42f;
-    private bool _explosionsSpawned;
     private bool _rmbCdrApplied;
     private bool _secondBeatTriggered;
     private float _firstBeatEndAngle;
@@ -305,7 +103,7 @@ public sealed class AshenKatanaComboHoldout : ModProjectile
         {
             0 => 1.08f,
             1 => 1.15f,
-            2 => 0.84f, // 2 хита -> 1.68x!
+            2 => 0.84f,
             _ => 1.38f
         };
         modifiers.ArmorPenetration += 18;
@@ -318,7 +116,6 @@ public sealed class AshenKatanaComboHoldout : ModProjectile
             target, owner, stacks: ComboStep == 3 ? 2 : 1, durationTicks: 7 * 60, weaponPotency: 1.50f, sourceClass: DamageClass.Melee
         );
 
-        // За ЛКМ снижаем КД ПКМа на 0.3 сек (18 тиков)!
         if (!_rmbCdrApplied && owner.active && owner.HeldItem.type == ItemType
             && ModContent.GetModItem(ItemType) is AshenCalamityKatana katana && katana.Profile.Charges is { } charges)
         {
@@ -350,36 +147,6 @@ public sealed class AshenKatanaComboHoldout : ModProjectile
             _swingDir * 0.16f, _swingDir, arc, _planeRot, _scaleY,
             0.88f, 1.0f, Projectile.identity * 4.7f + ComboStep * 5.3f, maxAge: 15
         );
-    }
-
-    private void SpawnExplosionsAlongTrail(Player owner, int count, float startOffRad, float endOffRad, float planeRot, float sy, float radius, float dmgMult, float blastScale, bool pillar = false)
-    {
-        if (Projectile.owner != Main.myPlayer)
-            return;
-
-        int expType = ModContent.ProjectileType<AshenTrailExplosion>();
-        int dmg = Math.Max(1, (int)MathF.Round(Projectile.damage * dmgMult));
-
-        for (int i = 0; i < count; i++)
-        {
-            float frac = count <= 1 ? 0.5f : i / (float)(count - 1);
-            float ang = _aimAngle + MathHelper.Lerp(startOffRad, endOffRad, frac) * _facing;
-            float la = ang - planeRot;
-            Vector2 pt = owner.MountedCenter + new Vector2(MathF.Cos(la) * (radius * 0.86f), MathF.Sin(la) * (radius * 0.86f) * sy).RotatedBy(planeRot);
-
-            Projectile.NewProjectile(
-                Projectile.GetSource_FromThis(),
-                pt,
-                Vector2.Zero,
-                expType,
-                dmg,
-                3.8f,
-                Projectile.owner,
-                ai0: 2 + i * 2,
-                ai1: blastScale,
-                ai2: (pillar && i % 2 == 0) ? 1f : 0f
-            );
-        }
     }
 
     private static float EaseOutExpo(float x) => x >= 1f ? 1f : 1f - MathF.Pow(2f, -9.2f * x);
@@ -427,7 +194,6 @@ public sealed class AshenKatanaComboHoldout : ModProjectile
                 SoundEngine.PlaySound(SoundID.Item71 with { Pitch = 0.08f + ComboStep * 0.08f, Volume = 0.96f }, owner.MountedCenter);
                 SoundEngine.PlaySound(SoundID.Item74 with { Pitch = -0.15f + ComboStep * 0.08f, Volume = ComboStep == 3 ? 0.78f : 0.44f }, owner.MountedCenter);
 
-                // Мощный направленный выброс игл-искр сразу на старте взмаха!
                 EffectDrawing.SpawnParallaxNeedleWave(
                     owner.MountedCenter + aim * 72f,
                     count: ComboStep == 3 ? 28 : 14,
@@ -496,7 +262,6 @@ public sealed class AshenKatanaComboHoldout : ModProjectile
                             ));
                         }
                     }
-                    SpawnExplosionsAlongTrail(owner, 3, 1.15f, -1.15f, _aimAngle + 0.22f * _facing, _scaleY, CurrentReachPx, 0.56f, 1.02f);
                 }
 
                 float st = MathHelper.Clamp((_age - half) / (float)Math.Max(1, DurationTicks - half), 0f, 1f);
@@ -509,19 +274,6 @@ public sealed class AshenKatanaComboHoldout : ModProjectile
         {
             float span = ComboStep == 3 ? MathHelper.TwoPi * 1.12f : 4.65f;
             _bladeAngle = _startAngle + _swingDir * span * EaseOutExpo(t);
-        }
-
-        if (!_explosionsSpawned && _age == 3)
-        {
-            _explosionsSpawned = true;
-            if (ComboStep == 0)
-                SpawnExplosionsAlongTrail(owner, 3, -1.15f, 1.15f, _planeRot, _scaleY, CurrentReachPx, 0.58f, 1.02f);
-            else if (ComboStep == 1)
-                SpawnExplosionsAlongTrail(owner, 4, 1.25f, -1.25f, _planeRot, _scaleY, CurrentReachPx, 0.56f, 1.04f);
-            else if (ComboStep == 2)
-                SpawnExplosionsAlongTrail(owner, 2, -1.05f, 1.05f, _planeRot, _scaleY, CurrentReachPx, 0.56f, 0.98f);
-            else
-                SpawnExplosionsAlongTrail(owner, 8, -0.4f, 5.6f, _planeRot, _scaleY, CurrentReachPx, 0.62f, 1.18f, pillar: true);
         }
 
         float curLocalAng = _bladeAngle - _planeRot;
@@ -576,7 +328,6 @@ public sealed class AshenKatanaComboHoldout : ModProjectile
         float arcLen = ComboStep == 3 ? 5.95f : 4.35f;
         Vector2 pivot = owner.MountedCenter;
 
-        // 1. На 360°-финишере Катаклизма: вращающаяся 3D-печать под персонажем!
         if (ComboStep == 3)
         {
             EffectDrawing.Draw3DGyroscopeQuad(
@@ -593,7 +344,6 @@ public sealed class AshenKatanaComboHoldout : ModProjectile
             );
         }
 
-        // 2. Двухслойный плазменный шлейф AshenCalamitySlash.fx (основной + горячий внутренний контр-поток)!
         EffectDrawing.DrawAshenCalamitySweep(
             Main.spriteBatch,
             pivotWorld: pivot,
@@ -615,41 +365,50 @@ public sealed class AshenKatanaComboHoldout : ModProjectile
         EffectDrawing.DrawAshenCalamitySweep(
             Main.spriteBatch,
             pivotWorld: pivot,
-            radiusPx: reach * 0.80f,
-            currentAngle: _bladeAngle - _swingDir * 0.28f,
+            radiusPx: reach * 0.82f,
+            currentAngle: _bladeAngle - _swingDir * 0.26f,
             swingDirection: _swingDir,
-            arcLengthRadians: arcLen * 0.78f,
+            arcLengthRadians: arcLen * 0.72f,
             ellipseRotation: _planeRot,
             scaleY: _scaleY,
-            opacity: env * 0.56f,
-            heat01: 1.0f,
+            opacity: env * 0.34f,
+            heat01: 0.90f,
             seed: Projectile.identity * 11.3f + ComboStep * 3.7f,
             ashDark: AshDark,
-            deepCrimson: BurntOrange,
-            burntOrange: EmberCore,
-            emberCore: Color.White
+            deepCrimson: DeepCrimson,
+            burntOrange: BurntOrange,
+            emberCore: EmberCore
         );
 
-        // 3. Чёрно-оранжевые молнии, пробивающие вдоль режущей дуги шлейфа!
         float laHead = _bladeAngle - _planeRot;
         float laTail = (_bladeAngle - _swingDir * 1.65f) - _planeRot;
         Vector2 arcHead = pivot + new Vector2(MathF.Cos(laHead) * (reach * 0.92f), MathF.Sin(laHead) * (reach * 0.92f) * _scaleY).RotatedBy(_planeRot);
-        Vector2 arcMid  = pivot + new Vector2(MathF.Cos((laHead + laTail) * 0.5f) * (reach * 0.90f), MathF.Sin((laHead + laTail) * 0.5f) * (reach * 0.90f) * _scaleY).RotatedBy(_planeRot);
+        Vector2 arcMid = pivot + new Vector2(MathF.Cos((laHead + laTail) * 0.5f) * (reach * 0.90f), MathF.Sin((laHead + laTail) * 0.5f) * (reach * 0.90f) * _scaleY).RotatedBy(_planeRot);
         Vector2 arcTail = pivot + new Vector2(MathF.Cos(laTail) * (reach * 0.86f), MathF.Sin(laTail) * (reach * 0.86f) * _scaleY).RotatedBy(_planeRot);
 
+        // Чистые HD чёрные разряды с насыщенной красно-оранжевой короной (без белёсой окантовки!)
         float boltSeed = MathF.Floor(time * 24f) * 6.3f + Projectile.identity;
         EffectDrawing.DrawUltraHDLightning(
-            Main.spriteBatch, arcTail - Main.screenPosition, arcMid - Main.screenPosition,
-            seed: boltSeed, thicknessPx: 3.4f * env, maxDisplacementPx: 22f, opacity: 0.90f * env,
-            darkShadowColor: AshDark, primaryGlowColor: BurntOrange, coreColor: AshDark, spawnBranches: ComboStep >= 2
+            Main.spriteBatch, arcTail - Main.screenPosition, arcHead - Main.screenPosition,
+            seed: boltSeed, thicknessPx: 2.6f * env, maxDisplacementPx: 24f, opacity: 0.96f * env,
+            darkShadowColor: AshDark, primaryGlowColor: DeepCrimson, coreColor: AshDark, spawnBranches: true
         );
-        EffectDrawing.DrawUltraHDLightning(
-            Main.spriteBatch, arcMid - Main.screenPosition, arcHead - Main.screenPosition,
-            seed: boltSeed + 29f, thicknessPx: 3.2f * env, maxDisplacementPx: 18f, opacity: 0.92f * env,
-            darkShadowColor: AshDark, primaryGlowColor: DeepCrimson, coreColor: EmberCore, spawnBranches: false
-        );
+        for (int m = 0; m < 2; m++)
+        {
+            float f0 = 0.18f + m * 0.36f;
+            float a0 = (_bladeAngle - _swingDir * (arcLen * f0)) - _planeRot;
+            float a1 = (_bladeAngle - _swingDir * (arcLen * (f0 + 0.14f))) - _planeRot;
+            float r0 = reach * (m == 0 ? 0.72f : 0.94f);
+            float r1 = reach * (m == 0 ? 0.94f : 0.74f);
+            Vector2 p0 = pivot + new Vector2(MathF.Cos(a0) * r0, MathF.Sin(a0) * r0 * _scaleY).RotatedBy(_planeRot);
+            Vector2 p1 = pivot + new Vector2(MathF.Cos(a1) * r1, MathF.Sin(a1) * r1 * _scaleY).RotatedBy(_planeRot);
+            EffectDrawing.DrawUltraHDLightning(
+                Main.spriteBatch, p0 - Main.screenPosition, p1 - Main.screenPosition,
+                seed: boltSeed + 61f + m * 23.7f, thicknessPx: 1.75f * env, maxDisplacementPx: 14f, opacity: 0.92f * env,
+                darkShadowColor: AshDark, primaryGlowColor: BurntOrange, coreColor: AshDark, spawnBranches: false
+            );
+        }
 
-        // 4. Яркие вспышки-перекрестия (и SapphireRays на 3-м X-кресте и 4-м 360°!)
         Vector2 focusWorld = pivot + _aimAngle.ToRotationVector2() * (reach * 0.56f);
         if (ComboStep >= 2)
         {
@@ -685,11 +444,7 @@ public sealed class AshenKatanaComboHoldout : ModProjectile
 }
 
 /// <summary>
-/// ПКМ Ashen Calamity Katana (4 заряда • КД 8с • окно цепочки 2.0с):
-/// 1) Удержание ПКМ: телеграф к курсору с бегущими чёрно-оранжевыми молниями и печатью точки выхода;
-/// 2) Отпускание ПКМ: молниеносный анти-клип рывок (двойной шлейф + дуги молний + поток ParallaxNeedleWave назад,
-///    неуязвимость к контакту + -45% урона от прожектайлов) -> КОЛОССАЛЬНЫЙ выпад-разрез (515–595px):
-///    Stage 0 = Горизонтальный | Stage 1 = С другой стороны Диагональный | Stage 2 = Обратный Горизонтальный | Stage 3 = Вертикальная Гильотина!
+/// ПКМ Ashen Calamity Katana (4 заряда • КД 5с • окно цепочки 2.0с • взрывы убраны для чистой видимости!).
 /// </summary>
 public sealed class AshenKatanaDashHoldout : ModProjectile
 {
@@ -721,9 +476,9 @@ public sealed class AshenKatanaDashHoldout : ModProjectile
     private readonly Vector2[] _dashTrail = new Vector2[TrailCap];
     private int _dashTrailCount;
 
-    private int Stage => (int)Projectile.ai[0]; // 0=Horiz, 1=Opposite Diag, 2=Horiz, 3=Vertical!
+    private int Stage => (int)Projectile.ai[0];
     private int ItemType => (int)Projectile.ai[1];
-    private int EscalationIndex => Math.Max(0, (int)Projectile.ai[2]); // 0 -> +300%, 1 -> +600%, 2 -> +900%...
+    private int EscalationIndex => Math.Max(0, (int)Projectile.ai[2]);
 
     private Phase _phase = Phase.TelegraphAim;
     private int _phaseTicks;
@@ -738,7 +493,7 @@ public sealed class AshenKatanaDashHoldout : ModProjectile
     private int _swingDir = 1;
     private float _planeRot;
     private float _scaleY = 0.42f;
-    private bool _slashExplosionsDone;
+    private bool _slashBurstDone;
 
     private float MassiveReachPx => Stage switch
     {
@@ -803,7 +558,6 @@ public sealed class AshenKatanaDashHoldout : ModProjectile
 
     public override void ModifyHitNPC(NPC target, ref NPC.HitModifiers modifiers)
     {
-        // ПКМ наносит ещё доп. +300% урона (+3.0f) + 300% за каждый последующий ПКМ в течение 1.5 сек!
         float escalationBonus = 3.0f * (1 + EscalationIndex);
         if (_phase == Phase.Dash)
         {
@@ -881,9 +635,6 @@ public sealed class AshenKatanaDashHoldout : ModProjectile
         owner.itemTime = 2;
         owner.itemAnimation = 2;
 
-        // =====================================================================
-        // ФАЗА 1: ТЕЛЕГРАФ ПО КУРСОРУ
-        // =====================================================================
         if (_phase == Phase.TelegraphAim)
         {
             kp.NotifyTelegraphAiming(2);
@@ -898,8 +649,8 @@ public sealed class AshenKatanaDashHoldout : ModProjectile
             owner.ChangeDir(_facing);
             owner.velocity.X *= 0.90f;
             Projectile.Center = owner.MountedCenter;
-            owner.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.ThreeQuarters, (0.48f) * _facing);
-            owner.SetCompositeArmBack(true, Player.CompositeArmStretchAmount.Quarter, (-0.36f) * _facing);
+            owner.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.ThreeQuarters, 0.48f * _facing);
+            owner.SetCompositeArmBack(true, Player.CompositeArmStretchAmount.Quarter, -0.36f * _facing);
 
             bool holdingRmb = Projectile.owner == Main.myPlayer
                 ? Main.mouseRight && !Main.mapFullscreen && !owner.mouseInterface
@@ -925,13 +676,9 @@ public sealed class AshenKatanaDashHoldout : ModProjectile
             return;
         }
 
-        // Неуязвимость к контактному урону + -45% от прожектайлов на всём дэше и разрезе!
         kp.NotifyActiveAttack(10);
         kp.KeepDashProtection(4);
 
-        // =====================================================================
-        // ФАЗА 2: СВЕРХЗВУКОВОЙ ПЕПЕЛЬНО-ПЛАЗМЕННЫЙ РЫВОК!
-        // =====================================================================
         if (_phase == Phase.Dash)
         {
             _phaseTicks++;
@@ -996,25 +743,25 @@ public sealed class AshenKatanaDashHoldout : ModProjectile
 
                 switch (Stage)
                 {
-                    case 0: // Горизонтальный
+                    case 0:
                         _swingDir = _facing;
                         _planeRot = _dashAngle;
                         _scaleY = 0.40f;
                         _startSlashAngle = _dashAngle - 2.40f * _facing;
                         break;
-                    case 1: // С другой стороны Диагональный
+                    case 1:
                         _swingDir = -_facing;
                         _planeRot = _dashAngle - 0.62f * _facing;
                         _scaleY = 0.58f;
                         _startSlashAngle = _dashAngle + 2.40f * _facing;
                         break;
-                    case 2: // Обратный Горизонтальный
+                    case 2:
                         _swingDir = -_facing;
                         _planeRot = _dashAngle;
                         _scaleY = 0.42f;
                         _startSlashAngle = _dashAngle + 2.50f * _facing;
                         break;
-                    default: // Вертикальная гильотина Катаклизма!
+                    default:
                         _swingDir = _facing;
                         _planeRot = 0f;
                         _scaleY = 1.0f;
@@ -1026,7 +773,6 @@ public sealed class AshenKatanaDashHoldout : ModProjectile
                 {
                     SoundEngine.PlaySound(SoundID.Item71 with { Pitch = -0.36f + Stage * 0.08f, Volume = 1.0f }, owner.MountedCenter);
                     SoundEngine.PlaySound(SoundID.Item74 with { Pitch = -0.22f, Volume = 0.96f }, owner.MountedCenter);
-                    SoundEngine.PlaySound(SoundID.Item14 with { Pitch = -0.30f, Volume = Stage == 3 ? 0.92f : 0.65f }, owner.MountedCenter);
                     if (Projectile.owner == Main.myPlayer)
                     {
                         if (EscalationIndex > 0)
@@ -1043,9 +789,6 @@ public sealed class AshenKatanaDashHoldout : ModProjectile
             return;
         }
 
-        // =====================================================================
-        // ФАЗА 3: КОЛОССАЛЬНЫЙ ВЫПАД-РАЗРЕЗ КАТАНОЙ!
-        // =====================================================================
         _phaseTicks++;
         float st = MathHelper.Clamp(_phaseTicks / (float)SlashTicks, 0f, 1f);
         float span = Stage == 3 ? 4.95f : 4.85f;
@@ -1068,38 +811,9 @@ public sealed class AshenKatanaDashHoldout : ModProjectile
         float dashFade = 1f - st * st;
         kp.ReportActiveAttackPose(handWorld, dashDrawRot, 0.50f, flipDashDraw, 2.40f, 1.10f * dashFade);
 
-        if (!_slashExplosionsDone && _phaseTicks == 2)
+        if (!_slashBurstDone && _phaseTicks == 2)
         {
-            _slashExplosionsDone = true;
-            if (Projectile.owner == Main.myPlayer)
-            {
-                int expType = ModContent.ProjectileType<AshenTrailExplosion>();
-                int expDmg = Math.Max(1, (int)MathF.Round(Projectile.damage * (Stage == 3 ? 1.25f : 0.95f)));
-                int expCount = Stage == 3 ? 7 : 5;
-                float r = MassiveReachPx;
-
-                for (int i = 0; i < expCount; i++)
-                {
-                    float frac = i / (float)Math.Max(1, expCount - 1);
-                    float ang = _startSlashAngle + _swingDir * MathHelper.Lerp(0.55f, 4.30f, frac);
-                    float la = ang - _planeRot;
-                    Vector2 pt = owner.MountedCenter + new Vector2(MathF.Cos(la) * (r * 0.84f), MathF.Sin(la) * (r * 0.84f) * _scaleY).RotatedBy(_planeRot);
-
-                    Projectile.NewProjectile(
-                        Projectile.GetSource_FromThis(),
-                        pt,
-                        Vector2.Zero,
-                        expType,
-                        expDmg,
-                        4.8f,
-                        Projectile.owner,
-                        ai0: 1 + i * 2,
-                        ai1: Stage == 3 ? 1.50f : 1.22f,
-                        ai2: (Stage == 3 || i % 2 == 1) ? 1f : 0f
-                    );
-                }
-            }
-
+            _slashBurstDone = true;
             if (!Main.dedServ)
             {
                 EffectDrawing.SpawnParallaxNeedleWave(
@@ -1133,7 +847,6 @@ public sealed class AshenKatanaDashHoldout : ModProjectile
         Player owner = Main.player[Projectile.owner];
         float time = Main.GlobalTimeWrappedHourly;
 
-        // 1. ТЕЛЕГРАФ ПРИ УДЕРЖАНИИ ПКМ + БЕГУЩАЯ МОЛНИЯ!
         if (_phase == Phase.TelegraphAim)
         {
             Vector2 start = owner.MountedCenter;
@@ -1189,7 +902,6 @@ public sealed class AshenKatanaDashHoldout : ModProjectile
             return false;
         }
 
-        // 2. Портал старта + двойной горящий трейл рывка + дуга чёрно-алых молний!
         if (_phase == Phase.Dash && _phaseTicks <= 14)
         {
             EffectDrawing.DrawMinaDashLaunchPortal(
@@ -1223,7 +935,6 @@ public sealed class AshenKatanaDashHoldout : ModProjectile
         if (_phase == Phase.Dash)
             return false;
 
-        // 3. КОЛОССАЛЬНЫЙ ДВУХСЛОЙНЫЙ ШЛЕЙФ РАЗРЕЗА + ПЕЧАТЬ + SAPPHIRERAYS + МОЛНИИ + CROSSFLARE!
         float st = MathHelper.Clamp(_phaseTicks / (float)SlashTicks, 0f, 1f);
         float fade = 1f - st * st;
         float r = MassiveReachPx;
@@ -1269,29 +980,44 @@ public sealed class AshenKatanaDashHoldout : ModProjectile
             radiusPx: r * 0.82f,
             currentAngle: _bladeAngle - _swingDir * 0.25f,
             swingDirection: _swingDir,
-            arcLengthRadians: 3.95f,
+            arcLengthRadians: 3.65f,
             ellipseRotation: _planeRot,
             scaleY: _scaleY,
-            opacity: fade * 0.60f,
-            heat01: 1.0f,
+            opacity: fade * 0.36f,
+            heat01: 0.92f,
             seed: Projectile.identity * 13.7f + Stage * 3.1f,
             ashDark: AshDark,
-            deepCrimson: BurntOrange,
-            burntOrange: EmberCore,
-            emberCore: Color.White
+            deepCrimson: DeepCrimson,
+            burntOrange: BurntOrange,
+            emberCore: EmberCore
         );
 
-        // Дуги чёрно-оранжевых молний вдоль гигантского разреза!
         float laA = _bladeAngle - _planeRot;
         float laB = (_bladeAngle - _swingDir * 2.15f) - _planeRot;
         Vector2 ptA = pivot + new Vector2(MathF.Cos(laA) * (r * 0.92f), MathF.Sin(laA) * (r * 0.92f) * _scaleY).RotatedBy(_planeRot);
         Vector2 ptB = pivot + new Vector2(MathF.Cos(laB) * (r * 0.88f), MathF.Sin(laB) * (r * 0.88f) * _scaleY).RotatedBy(_planeRot);
+        float rmbBoltSeed = MathF.Floor(time * 24f) * 6.9f + Projectile.identity;
         EffectDrawing.DrawUltraHDLightning(
             Main.spriteBatch, ptB - Main.screenPosition, ptA - Main.screenPosition,
-            seed: MathF.Floor(time * 24f) * 6.9f + Projectile.identity,
-            thicknessPx: 4.4f * fade, maxDisplacementPx: 26f, opacity: 0.94f * fade,
-            darkShadowColor: AshDark, primaryGlowColor: BurntOrange, coreColor: AshDark, spawnBranches: true
+            seed: rmbBoltSeed,
+            thicknessPx: 2.9f * fade, maxDisplacementPx: 28f, opacity: 0.98f * fade,
+            darkShadowColor: AshDark, primaryGlowColor: DeepCrimson, coreColor: AshDark, spawnBranches: true
         );
+        for (int m = 0; m < 2; m++)
+        {
+            float f0 = 0.16f + m * 0.36f;
+            float a0 = (_bladeAngle - _swingDir * (4.65f * f0)) - _planeRot;
+            float a1 = (_bladeAngle - _swingDir * (4.65f * (f0 + 0.14f))) - _planeRot;
+            float r0 = r * (m == 0 ? 0.70f : 0.95f);
+            float r1 = r * (m == 0 ? 0.95f : 0.72f);
+            Vector2 p0 = pivot + new Vector2(MathF.Cos(a0) * r0, MathF.Sin(a0) * r0 * _scaleY).RotatedBy(_planeRot);
+            Vector2 p1 = pivot + new Vector2(MathF.Cos(a1) * r1, MathF.Sin(a1) * r1 * _scaleY).RotatedBy(_planeRot);
+            EffectDrawing.DrawUltraHDLightning(
+                Main.spriteBatch, p0 - Main.screenPosition, p1 - Main.screenPosition,
+                seed: rmbBoltSeed + 47f + m * 27.3f, thicknessPx: 1.85f * fade, maxDisplacementPx: 16f, opacity: 0.94f * fade,
+                darkShadowColor: AshDark, primaryGlowColor: BurntOrange, coreColor: AshDark, spawnBranches: false
+            );
+        }
 
         Vector2 focusWorld = pivot + _dashDir * (r * 0.56f);
         EffectDrawing.DrawSapphireRays(
