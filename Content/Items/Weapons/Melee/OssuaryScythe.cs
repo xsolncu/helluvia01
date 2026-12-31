@@ -209,13 +209,13 @@ public sealed class OssuaryScythe : CustomMeleeWeapon, ICorruptionGatedItem
             DividerWidth: 495f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Dungeon Bone War-Scythe — Melee • Tier 1 Corruption (Tainted)", BonePale),
+                TooltipEntry.Ability("Post-Skeletron (Dungeon) • Melee • Tier 1 Corruption", BonePale),
 
-                TooltipEntry.Ability("LMB — 6-Step Ossuary Reaper Combo", HellCrimson),
-                TooltipEntry.Text("2 heavy horizontal sweeps -> 2 blazing angled cross slashes -> twin vertical 360° spin\n-> spinning throw with [c/FFE8DC:perfect homing] (5 rapid strikes + dark hellfire detonation + hand rematerialization)."),
+                TooltipEntry.Ability("LMB — 6-Step Reaper Combo", HellCrimson),
+                TooltipEntry.Text("6-step scythe combo ending in a homing spinning throw that strikes 5 times and detonates."),
 
-                TooltipEntry.Ability("RMB (3.25s Prepare) — Execution Chain Dash", CursedMagenta),
-                TooltipEntry.Text("Prepares for [c/FFE8DC:3.25s], then dashes violently toward your cursor to execute the first enemy\nin its path for up to [c/FF4A78:+800% bonus damage] below 25% HP. [c/FFE8DC:Kills chain-redirect] to the next target."),
+                TooltipEntry.Ability("RMB (3.25s Charge) — Execution Chain Dash", CursedMagenta),
+                TooltipEntry.Text("Dashes toward cursor for up to [c/FF4A78:+800% bonus damage] below 25% HP; kills chain to the next target."),
 
                 TooltipEntry.Quote(
                     "«Locked inside the Dungeon's iron ribs—it only knows the weight of the last breath.»"

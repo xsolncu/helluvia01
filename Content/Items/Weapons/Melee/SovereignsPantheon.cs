@@ -1163,16 +1163,17 @@ public sealed class SovereignsPantheon : CustomMeleeWeapon
             DividerWidth: 580f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("5-Form Celestial Mastery — Per-Hit Buffs (Up to 5x • 4s Refreshing)", VortexCyan),
-                TooltipEntry.Text("[c/FF941A:Solar]: +10% Dmg • [c/48FAB2:Hammer]: +15% Reach • [c/2EE8F8:Spear]: +4% Armor Ignore & +5% Crit Dmg\n[c/EC4AFF:Nebula]: +7% Crit & +10% AS • [c/5CCEFF:Scythe]: Flying Crescents (Homing at 5/5!)."),
+                TooltipEntry.Ability("Post-Moon Lord • Melee (5-Weapon Arsenal)", VortexCyan),
 
-                TooltipEntry.Ability("5 SIGNATURE 3-WEAPON COMBO ROUTES (Altered Step-2 Moves + 10s Finisher Buff!)", NebulaMagenta),
-                TooltipEntry.Bullet("[c/FF941A:SOLAR TORNADO] (Spear -> Duals -> Greatsword): Split-DPS single-target melter + [c/F6F8FF:10s Solar 5/5]."),
-                TooltipEntry.Bullet("[c/EC4AFF:CRUSHING TEMPO] (Scythe -> Hammer [Fast 360°] -> Duals): Invulnerable screen-wide blitz & escape + [c/F6F8FF:10s Nebula 5/5]."),
-                TooltipEntry.Bullet("[c/48FAB2:WORLD-BREAKER QUAKE] (Duals -> Spear -> Hammer): ~2-screen AoE shockwave (-25% DEF) + [c/F6F8FF:10s Hammer 5/5]."),
-                TooltipEntry.Bullet("[c/5CCEFF:CELESTIAL JUDGMENT] (Hammer -> Greatsword -> Scythe): 18 Homing Moons, 6 Orbiting Flame-Glint Scythes & +40 HP + [c/F6F8FF:10s Scythe 5/5]."),
-                TooltipEntry.Bullet("[c/2EE8F8:TEMPEST RAIL-PIERCE] (Greatsword -> Scythe -> Spear): 0.6s charge -> +500% Fire-Wrapped Railgun & 6 Homing Scythes + [c/F6F8FF:10s Spear 5/5]."),
-                TooltipEntry.Text("[c/C8D8F0:Controls:] Swap via RMB Radial Wheel OR bind dedicated hotkeys for each of the 5 weapons in Mod Controls!"),
+                TooltipEntry.Ability("5 Celestial Forms — RMB Wheel or Dedicated Hotkeys (5× Buffs • 4s)", VortexCyan),
+                TooltipEntry.Text("[c/FF941A:Solar]: +10% Dmg • [c/48FAB2:Hammer]: +15% Reach • [c/2EE8F8:Spear]: +4% Armor Pen & +5% Crit Dmg\n[c/EC4AFF:Nebula]: +7% Crit & +10% AS • [c/5CCEFF:Scythe]: Crescents (Homing at 5/5)."),
+
+                TooltipEntry.Ability("5 Signature 3-Weapon Combo Routes (+10s Max Form Buff)", NebulaMagenta),
+                TooltipEntry.Bullet("[c/FF941A:Spear -> Duals -> Greatsword:] Single-target Solar Tornado + 10s Solar 5/5."),
+                TooltipEntry.Bullet("[c/EC4AFF:Scythe -> Hammer -> Duals:] Invulnerable blitz & escape + 10s Nebula 5/5."),
+                TooltipEntry.Bullet("[c/48FAB2:Duals -> Spear -> Hammer:] Arena shockwave (-25% DEF) + 10s Hammer 5/5."),
+                TooltipEntry.Bullet("[c/5CCEFF:Hammer -> Greatsword -> Scythe:] Homing moons, orbiting scythes & +40 HP + 10s Scythe 5/5."),
+                TooltipEntry.Bullet("[c/2EE8F8:Greatsword -> Scythe -> Spear:] Charged +500% railgun + 10s Spear 5/5."),
 
                 TooltipEntry.Quote(
                     "«Follow the celestial cadence—every weapon transforms mid-combo, and every finale rewrites the battlefield.»"

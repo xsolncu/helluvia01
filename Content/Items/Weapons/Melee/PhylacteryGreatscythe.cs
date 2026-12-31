@@ -722,16 +722,16 @@ public sealed class PhylacteryGreatscythe : CustomMeleeWeapon, ICorruptionGatedI
             DividerWidth: 515f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Colossal Necromantic Greatscythe — Occult • Tier 3 Corruption (Apostate)", SoulViolet),
+                TooltipEntry.Ability("Post-Mechanical Bosses • Occult • Tier 3 Corruption", SoulViolet),
 
-                TooltipEntry.Ability("LMB (Scythe) — 5-Step Soul-Mark Harvest Combo", SoulCyan),
-                TooltipEntry.Text("4 blazing diagonal slashes (double X-cross) -> wide 360° horizontal -> rapid 360° diagonal\n-> rapid 360° vertical (massive radius). Every hit stacks [c/38EEE0:Soul Marks] up to [c/EBFFFC:10]."),
+                TooltipEntry.Ability("LMB — Soul-Mark Harvest", SoulCyan),
+                TooltipEntry.Text("5-step scythe combo stacking [c/38EEE0:Soul Marks] up to [c/EBFFFC:10]."),
 
-                TooltipEntry.Ability("RMB (Scythe) — Screen-Wide Mark Execution Dash", SoulWhite),
-                TooltipEntry.Text("Dashes to every marked enemy on screen (highest marks first), striking from [c/38EEE0:200px] for\n[c/B062FF:LMB + 25% × Marks]. [c/EBFFFC:<6 Marks:] invulnerable during dash/strike. [c/38EEE0:10 Marks:] faster dash + [c/EBFFFC:+25% AS/MS (10s)]."),
+                TooltipEntry.Ability("RMB — Mark Execution Dash", SoulWhite),
+                TooltipEntry.Text("Dashes through every marked enemy on screen ([c/B062FF:+25% dmg per Mark]). <6 Marks: invulnerable dash. At 10 Marks: [c/EBFFFC:+25% AS/MS (10s)]."),
 
-                TooltipEntry.Ability("Phylactery Revival -> Dual Chained Soul-Sickles", SoulViolet),
-                TooltipEntry.Text("Dying while holding the scythe within [c/EBFFFC:60s] of a 10-mark RMB shatters the lantern to revive\nwith [c/38EEE0:30% HP] and unleash [c/B062FF:2 Chained Soul-Sickles] (3D kill-aura LMB; throw 2 with RMB -> LMB no-contact rip + backflips)."),
+                TooltipEntry.Ability("Passive — Phylactery Revival", SoulViolet),
+                TooltipEntry.Text("Fatal damage within [c/EBFFFC:60s] of a 10-Mark RMB revives you at [c/38EEE0:30% HP] in Dual Soul-Sickle form (RMB throws 2 sickles; LMB rips with contact immunity)."),
 
                 TooltipEntry.Quote(
                     "«Even if the reaper falls, the lantern breaks—and two chained sickles collect the debt.»"

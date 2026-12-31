@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using helluvia01.Content.Items;
+using helluvia01.Content.Mechanics.Accessories;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
@@ -38,6 +39,7 @@ public sealed class ChargePoolState
     public int Charges;
     public int RechargeTimer;
     public int CooldownTimer;
+    public float CdrStepAccumulator;
     public string FallbackName;
 
     public ChargePoolState(ItemChargesProfile profile, string fallbackName)
@@ -119,6 +121,7 @@ public sealed class ItemChargePlayer : ModPlayer
                 state.Charges = Math.Max(1, state.Profile.MaxCharges);
                 state.RechargeTimer = 0;
                 state.CooldownTimer = 0;
+                state.CdrStepAccumulator = 0f;
             }
         }
     }
@@ -128,18 +131,22 @@ public sealed class ItemChargePlayer : ModPlayer
         if (_pools.Count == 0)
             return;
 
+        float cdr = Player.GetModPlayer<AccessoryCombatModifiersPlayer>().EffectiveWeaponSkillCdr;
+
         foreach (var state in _pools.Values)
         {
             var cfg = state.Profile;
             int max = Math.Max(1, cfg.MaxCharges);
+            int step = WeaponSkillCdrContext.ConsumeStepTicks(ref state.CdrStepAccumulator, cdr);
 
             if (state.CooldownTimer > 0)
-                state.CooldownTimer--;
+                state.CooldownTimer = Math.Max(0, state.CooldownTimer - step);
 
             if (state.Charges < max)
             {
-                state.RechargeTimer++;
-                if (state.RechargeTimer >= Math.Max(1, cfg.RechargeTicks))
+                state.RechargeTimer += step;
+                int reqTicks = Math.Max(1, cfg.RechargeTicks);
+                if (state.RechargeTimer >= reqTicks)
                 {
                     state.RechargeTimer = 0;
                     state.Charges = cfg.RechargeAllAtOnce ? max : Math.Min(max, state.Charges + 1);
@@ -163,10 +170,6 @@ public sealed class ItemChargePlayer : ModPlayer
     }
 }
 
-/// <summary>
-/// Опциональный интерфейс для любых ModItem, чтобы система автоматически
-/// рисовала индикатор зарядов и строки в тултипе.
-/// </summary>
 public interface IHasItemCharges
 {
     ItemChargesProfile? ChargesProfile { get; }
@@ -201,14 +204,17 @@ public sealed class ItemChargeGlobalItem : GlobalItem
             return;
 
         var state = Main.LocalPlayer.GetModPlayer<ItemChargePlayer>().GetOrCreateState(item, profile);
+        float cdr = Main.LocalPlayer.GetModPlayer<AccessoryCombatModifiersPlayer>().EffectiveWeaponSkillCdr;
+        float rate = WeaponSkillCdrContext.EvaluateTickRate(cdr);
         int max = Math.Max(1, profile.MaxCharges);
 
+        float remRechargeSec = Math.Max(0, profile.RechargeTicks - state.RechargeTimer) / (60f * rate);
         string status = state.Charges < max
-            ? $"Charges: {state.Charges}/{max} (recharge: {(profile.RechargeTicks - state.RechargeTimer) / 60f:0.0}s)"
+            ? $"Charges: {state.Charges}/{max} (recharge: {remRechargeSec:0.0}s)"
             : $"Charges: {state.Charges}/{max}";
 
         if (state.CooldownTimer > 0)
-            status += $" | CD: {state.CooldownTimer / 60f:0.0}s";
+            status += $" | CD: {state.CooldownTimer / (60f * rate):0.0}s";
 
         tooltips.Add(new TooltipLine(Mod, "ItemChargesInfo", status)
         {

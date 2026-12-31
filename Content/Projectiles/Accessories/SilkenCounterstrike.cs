@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Terraria;
 using Terraria.ID;
 using Terraria.ModLoader;
+using helluvia01.Content.Items.Accessories;
 using helluvia01.Content.Mechanics.Accessories;
 using helluvia01.Content.Particles;
 
@@ -17,13 +18,15 @@ public sealed class SilkenCounterstrike : ModProjectile
     private SilkNpcIdentity? targetSpawn;
     internal void BindTarget(NPC target) => targetSpawn = target.GetGlobalNPC<SilkNpcIdentity>();
     private int age;
-    public override string Texture => "helluvia01/Content/Items/Accessories/NocturnalSilk";
+    public override string Texture => BaseAccessory.CentralAssetsPrefix + "NocturnalSilk";
     private static NocturnalSilkProfile Profile => NocturnalSilkProfile.Default;
+
     public override void SetStaticDefaults()
     {
         ProjectileID.Sets.TrailCacheLength[Type] = 12;
         ProjectileID.Sets.TrailingMode[Type] = 0;
     }
+
     public override void SetDefaults()
     {
         Projectile.width = 8; Projectile.height = 8;
@@ -32,7 +35,9 @@ public sealed class SilkenCounterstrike : ModProjectile
         Projectile.penetrate = -1; Projectile.timeLeft = Profile.NeedleLifetime;
         Projectile.netImportant = true;
     }
+
     public override bool? CanDamage() => false;
+
     public override void AI()
     {
         int owner = (int)Projectile.ai[0], targetIndex = (int)Projectile.ai[1];
@@ -69,6 +74,7 @@ public sealed class SilkenCounterstrike : ModProjectile
             Projectile.Kill();
         }
     }
+
     public override bool PreDraw(ref Color lightColor)
     {
         if (Main.dedServ) return false;

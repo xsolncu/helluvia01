@@ -154,14 +154,13 @@ public sealed class AbyssalPressureHammer : CustomMeleeWeapon, ICorruptionGatedI
             DividerWidth: 520f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Colossal Deep-Sea Warhammer — Occult • Tier 3 Corruption (Apostate)", AbyssNavy),
+                TooltipEntry.Ability("Post-Anahita & Leviathan • Occult • Tier 3 Corruption", AbyssNavy),
 
-                TooltipEntry.Ability("LMB (Hold 2s • Release to Cancel) — Near-Fullscreen Abyssal Pressure Smash", AbyssCrimson),
-                TooltipEntry.Text("Hold LMB to condense abyssal pressure for [c/FFD6E0:2s] (release early to cancel), then unleash a [c/E01C34:720px shockwave]\nacross nearly the whole screen, scattering homing [c/1A5CE8:crimson-navy abyssal souls]."),
+                TooltipEntry.Ability("LMB (Hold 2s) — Abyssal Pressure Smash", AbyssCrimson),
+                TooltipEntry.Text("Hold [c/FFD6E0:2s] to unleash an arena-wide shockwave and homing souls (release early to cancel)."),
 
-                TooltipEntry.Ability("RMB (2s Charge) — Abyssal Boomerang Throw -> LMB Teleport Slam", PressureCore),
-                TooltipEntry.Text("Charges for 2s and hurls the hammer toward your cursor ([c/E01C34:300% LMB damage]), triggering an\n[c/1A5CE8:abyssal explosion & soul burst] on every enemy hit, slowing at peak before returning."),
-                TooltipEntry.Bullet("[c/FFD6E0:Snap Slam:] Press [c/E01C34:LMB while the hammer is in flight] to teleport straight to it and smash instantly!"),
+                TooltipEntry.Ability("RMB (2s Charge) — Abyssal Throw", PressureCore),
+                TooltipEntry.Text("Throws the hammer for [c/E01C34:300% damage], detonating on every hit before returning.\nPress [c/E01C34:LMB mid-flight] to teleport to the hammer and smash immediately."),
 
                 TooltipEntry.Quote(
                     "«Ten thousand fathoms compressed into a single blow—the ocean answers when it lands.»"

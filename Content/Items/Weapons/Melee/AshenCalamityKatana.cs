@@ -332,12 +332,13 @@ public sealed class AshenCalamityKatana : CustomMeleeWeapon
             DividerWidth: 510f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — 4-Step Ashen Plasma Slashes (Primordial Flame)", BurntOrange),
-                TooltipEntry.Text("Heavy angled-horizontal crimson plasma slashes (~415–515px) that stack [c/FFF0C0:Primordial Flame].\nEach LMB hit reduces RMB cooldown by [c/FF721A:0.3s]."),
+                TooltipEntry.Ability("Post-Calamitas Clone • Melee", BurntOrange),
 
-                TooltipEntry.Ability("RMB (4 Charges • 5s CD • 2s Chain) — Telegraphed Calamity Dash Cleave", DeepCrimson),
-                TooltipEntry.Text("Hold RMB to aim a [c/FFF0C0:dash telegraph]; release to dash & unleash a colossal cleave dealing\n[c/FF721A:+300% bonus dmg], escalating [c/FFF0C0:+300% per follow-up RMB within 1.5s]."),
-                TooltipEntry.Bullet("[c/FFF0C0:Dash Defense:] Immune to [c/FF721A:contact damage] and takes [c/FFF0C0:45% less projectile damage] during dashes."),
+                TooltipEntry.Ability("LMB — Ashen Strikes", BurntOrange),
+                TooltipEntry.Text("Inflicts [c/FFF0C0:Primordial Flame]. Each hit reduces RMB cooldown by [c/FF721A:0.3s]."),
+
+                TooltipEntry.Ability("RMB (4 Charges • 5s CD) — Calamity Dash Cleave", DeepCrimson),
+                TooltipEntry.Text("Hold to aim and release to dash-cleave for [c/FF721A:+300% bonus damage], escalating [c/FFF0C0:+300% per chain within 1.5s].\nGrants [c/FF721A:contact immunity] and [c/FFF0C0:45% projectile DR] during dashes."),
 
                 TooltipEntry.Quote(
                     "«Held low in smoldering ash—raised only to carve a clean line across the horizon.»"

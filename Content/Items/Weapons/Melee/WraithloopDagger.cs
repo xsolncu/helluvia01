@@ -465,11 +465,13 @@ public sealed class WraithloopDagger : CustomMeleeWeapon
             DividerWidth: 515f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — Teardrop Boomerang Throw, Homing Recall & 1.5s Backstab Detonation", CrimsonNeon),
-                TooltipEntry.Text("Throws a spinning dagger along a boomerang loop (non-backstab hits snap back immediately; [c/FFE0F4:2nd LMB] recalls with light homing).\nNormal mark detonates in [c/F2224E:1.5s]; [c/FFE0F4:Backstab mark] lingers for [c/BC3EFF:3.0s] with a massive Crit blast!"),
+                TooltipEntry.Ability("Post-Mechanical Bosses • Dagger", CrimsonNeon),
 
-                TooltipEntry.Ability("RMB — Mark Somersault Execute (<=50px) / Blink to Dagger -> Backstab Lunge", VioletArc),
-                TooltipEntry.Text("Within [c/FFE0F4:50px] of a marked foe: invulnerable parabolic somersault leap -> crushing [c/F2224E:overhead downward cleave] -> invulnerable backflip!\nOtherwise blinks to the flying dagger for a contact-immune [c/F2224E:LMB backstab lunge] (+1 lunge, 65% back eruption & backflip)."),
+                TooltipEntry.Ability("LMB — Boomerang Throw & Backstab Mark", CrimsonNeon),
+                TooltipEntry.Text("Throws a looping dagger ([c/FFE0F4:2nd LMB] recalls with homing). Normal marks detonate in [c/F2224E:1.5s]; [c/FFE0F4:Backstab marks] last 3s with a heavy Crit blast."),
+
+                TooltipEntry.Ability("RMB — Mark Execute / Blink Backstab", VioletArc),
+                TooltipEntry.Text("Close to a marked foe: invulnerable somersault execute.\nOtherwise blinks to the flying dagger for a contact-immune [c/F2224E:LMB backstab lunge]."),
 
                 TooltipEntry.Quote(
                     "«Throw past their shoulder, blink into the blind spot—never wait for them to turn around.»"

@@ -195,12 +195,13 @@ public sealed class GloomquartzCleaver : CustomMeleeWeapon
             DividerWidth: 485f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB (Hold 1.5s) — Colossal Quartz Cleave", DeepAmethyst),
-                TooltipEntry.Text("Charges a massive overhead cleave (scales at 20% of melee speed) across a wide area.\nThe sheer weight of each strike launches you slightly upward on release."),
+                TooltipEntry.Ability("Pre-Boss • Melee", DeepAmethyst),
+
+                TooltipEntry.Ability("LMB (Hold 1.5s) — Quartz Cleave", DeepAmethyst),
+                TooltipEntry.Text("Heavy charged cleave (scales at 20% melee speed) that lifts you slightly upward on release."),
 
                 TooltipEntry.Ability("RMB (3.25s Channel • 27s CD) — Amethyst Overcharge (12s)", NeonLilac),
-                TooltipEntry.Text("Channels volatile violet quartz energy into the cleaver over [c/E28BFF:3.25s] for a [c/E28BFF:12s] buff.\nWhile empowered, charge speed is [c/FAF2FF:+50% faster] and LMB unlocks a 3-step combo:"),
-                TooltipEntry.Bullet("[c/E28BFF:1.] Colossal Vertical Slam -> [c/E28BFF:2.] Heavy Piercing Lunge -> [c/E28BFF:3.] Twin Horizontal 360° Forward Spin."),
+                TooltipEntry.Text("Grants [c/FAF2FF:+50% charge speed] for 12s and unlocks a 3-step slam, lunge, and 360° spin combo."),
 
                 TooltipEntry.Quote(
                     "«Rested across the shoulder like a broken monolith—every swing lifts the wielder off the earth.»"

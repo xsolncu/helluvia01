@@ -324,11 +324,13 @@ public sealed class ThornbloomKatanas : CustomMeleeWeapon
             DividerWidth: 510f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — 5-Step Dual Short-Katana Petal Flurry (Inflicts TOXYN)", ToxicLime),
-                TooltipEntry.Text("Alternating lime & Plantera-magenta twin slashes -> dual X-cross -> 360° twin whirlwind -> finisher.\nFires razor [c/FF4CB2:petal-thorns] on every slash, rapidly stacking [c/88F834:TOXYN] and detonating bloom buds."),
+                TooltipEntry.Ability("Post-Plantera • Melee", ToxicLime),
 
-                TooltipEntry.Ability("RMB (Hold -> Release • 3 Charges • 12s CD) — Ascent & Twin-Blade Parting Lunge", PlanteraMagenta),
-                TooltipEntry.Text("Hold RMB to rocket upward to a high point over your cursor (or directly to it if above screen mid; [c/F6FFE0:no contact dmg]).\n[c/FF4CB2:Release RMB] for a rapid twin-blade parting lunge applying [c/88F834:20 TOXYN stacks]. CD ticks +0.8% faster per active TOXYN stack!"),
+                TooltipEntry.Ability("LMB — Dual Katana Petal Flurry", ToxicLime),
+                TooltipEntry.Text("5-step dual-blade combo firing petal-thorns that stack [c/88F834:TOXYN] and detonate blooms."),
+
+                TooltipEntry.Ability("RMB (Hold -> Release • 3 Charges • 12s CD) — Parting Lunge", PlanteraMagenta),
+                TooltipEntry.Text("Hold to ascend ([c/F6FFE0:contact immune]); release for a lunge applying [c/88F834:20 TOXYN] stacks.\nCooldown ticks [c/88F834:+0.8% faster] per active TOXYN stack."),
 
                 TooltipEntry.Quote(
                     "«Two short blades—one cuts the vine, the other blooms the venom.»"

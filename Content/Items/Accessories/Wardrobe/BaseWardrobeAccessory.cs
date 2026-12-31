@@ -10,6 +10,7 @@ namespace helluvia01.Content.Items.Accessories.Wardrobe;
 public abstract class BaseWardrobeAccessory<TProfile> : BaseAccessory, IHasEquipmentMaterial
     where TProfile : WardrobeAccessoryProfile
 {
+    protected override string CentralAssetsSubfolder => "Wardrobe/";
     public abstract TProfile WardrobeProfile { get; }
     public sealed override AccessoryProfile Profile => WardrobeProfile;
     public sealed override TooltipProfile? Tooltip => WardrobeProfile.Tooltip;

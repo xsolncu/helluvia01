@@ -17,6 +17,7 @@ namespace helluvia01.Content.Items.Accessories;
 
 public sealed class SacredOmen : ModItem, IChallengeAccessory, ICustomTooltipItem
 {
+    public override string Texture => BaseAccessory.CentralAssetsPrefix + Name;
     public Guid OwnerId { get; set; } = Guid.Empty;
     private const float UiScaleMultiplier = 1.95f;
     public ChallengeAccessoryProfile ChallengeProfile { get; } = new(

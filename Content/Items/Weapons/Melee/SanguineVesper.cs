@@ -258,16 +258,13 @@ public sealed class SanguineVesper : CustomDaggerWeapon, ICorruptionGatedItem
             DividerWidth: 495f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Dual Occult Ritual Daggers — Dagger (+20% Pen • +50% Backstab • +25% Crit) • T1 Corruption", RoseEdge),
+                TooltipEntry.Ability("Post-Evil Boss / Viscount • Dagger • Tier 1 Corruption", RoseEdge),
 
-                TooltipEntry.Ability("LMB — Twin Crimson Blade Storm & Long Thrusts", BloodCrimson),
-                TooltipEntry.Text("Both daggers slash simultaneously at blistering speed, unleashing a storm of crimson-white\ntrails in front of you punctuated by frequent long-range piercing lunges (~208px)."),
+                TooltipEntry.Ability("LMB — Twin Dagger Storm", BloodCrimson),
+                TooltipEntry.Text("Rapid dual slashes with periodic extended piercing thrusts."),
 
-                TooltipEntry.Ability("RMB — Dual Shadow Rite Throw (Up to 2 Daggers)", PureWhite),
-                TooltipEntry.Bullet("[c/FF5676:Dual Throw:] Press RMB twice to hurl up to [c/FFFFFF:2 daggers]. Daggers striking tiles return automatically."),
-                TooltipEntry.Bullet("[c/FF5676:Embedded in Enemy:] Etches an occult pentagram dealing [c/FF8A9E:70% DPS Occult damage],\ngranting [c/FFFFFF:+30% move speed] and [c/FFFFFF:+2 HP/s regen] while lodged."),
-                TooltipEntry.Bullet("[c/FFFFFF:LMB Execution (8s CD):] Dash in invulnerable Shadow Form to 150px for a [c/FF5676:120° vertical cleave].\n[c/FFE0E8:2 Targets:] Chains 2 dashes in a row. [c/FFE0E8:Both on 1 Target:] Strikes for [c/FFFFFF:DOUBLE DAMAGE]!"),
-                TooltipEntry.Bullet("[c/FFE0E8:Graze Step (4s CD):] Triggering LMB near an enemy projectile accelerates the strike,\n[c/FFFFFF:keeps invulnerability through the hit], and cuts cooldown by 50% to 4s."),
+                TooltipEntry.Ability("RMB — Dual Shadow Rite (Up to 2 Daggers)", PureWhite),
+                TooltipEntry.Text("Lodges up to [c/FFFFFF:2 daggers] in enemies (dealing [c/FF8A9E:70% Occult DPS], [c/FFFFFF:+30% MS], and [c/FFFFFF:+2 HP/s]).\nPress [c/FFFFFF:LMB (8s CD)] to invulnerably dash-execute lodged targets (2 daggers on 1 foe = [c/FFFFFF:2× damage]; projectile graze cuts CD to [c/FFFFFF:4s])."),
 
                 TooltipEntry.Quote(
                     "«Two daggers, two seals—either tear two throats or open one twice as wide.»"

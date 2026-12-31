@@ -464,16 +464,14 @@ public sealed class BloodstoneAnathema : CustomMeleeWeapon, ICorruptionGatedItem
             DividerWidth: 575f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Ritual Bloodstone Greatscythe — Occult • Tier 4 Corruption (Anathema)", DeepBurgundy),
+                TooltipEntry.Ability("Post-Ravager • Occult • Tier 4 Corruption", DeepBurgundy),
 
-                TooltipEntry.Ability("LMB — 0.4s Charge -> Twin 40%-Screen Cleaves & 4× Super Crit", ArterialRed),
-                TooltipEntry.Text("Charges [c/FFCE94:0.4s] once, then unleashes a [c/D6121E:rising leap cleave] (~40% screen) followed by a\n[c/D6121E:downward cleave] with controlled forward momentum. Each hit adds [c/FFCE94:+25% Crit Chance] until a [c/FFCE94:4× Super Crit] procs!\nCrit chance above [c/FFCE94:100%] rolls [c/FFCE94:4× Super Crit], cutting [c/D6121E:2s] off RMB Blink charge recharge."),
+                TooltipEntry.Ability("LMB — Charged Cleaves & 4× Super Crit", ArterialRed),
+                TooltipEntry.Text("Brief charge into twin cleaves. Each hit grants [c/FFCE94:+25% Crit Chance] until a [c/FFCE94:4× Super Crit] triggers.\nCrit over [c/FFCE94:100%] rolls Super Crits and reduces RMB Blink recharge by [c/D6121E:2s]."),
 
-                TooltipEntry.Ability("RMB (>50% HP • 6s CD) — Full-Screen 360° Blood Harvest", SuperGold),
-                TooltipEntry.Text("Sweeps the scythe [c/D6121E:360° across the entire screen]. Boosts your next [c/FFCE94:Super Crit damage] by\n[c/FFCE94:+10% per unique enemy] ([c/D6121E:+35% per boss]; worm segments are not counted multiple times)."),
-
-                TooltipEntry.Ability("RMB (<=50% HP • 2 Charges • 5s Blink CD • 20s Recharge) — Blood Vortex Blink", ArterialRed),
-                TooltipEntry.Text("Unlocked at [c/D6121E:<=50% HP]: a swirling blood vortex pulls you in (invulnerable) and spits you out at your cursor,\nimprinting a [c/D6121E:blood pentagram] behind you and launching [c/FFCE94:5 homing blood scythes]!"),
+                TooltipEntry.Ability("RMB — Blood Harvest (>50% HP • 6s CD) / Blood Blink (<=50% HP)", SuperGold),
+                TooltipEntry.Bullet("[c/FFCE94:>50% HP (6s CD):] Full-screen 360° sweep boosting next Super Crit by [c/FFCE94:+10% per enemy] ([c/D6121E:+35% per boss])."),
+                TooltipEntry.Bullet("[c/D6121E:<=50% HP (2 Charges • 5s CD • 20s Recharge):] Invulnerable blink to cursor launching [c/FFCE94:5 homing scythes]."),
 
                 TooltipEntry.Quote(
                     "«Feed the pentagram once, and the crimson maw will pull you past death itself.»"

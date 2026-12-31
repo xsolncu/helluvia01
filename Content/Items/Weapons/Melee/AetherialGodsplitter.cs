@@ -940,16 +940,16 @@ public sealed class AetherialGodsplitter : CustomMeleeWeapon
             DividerWidth: 620f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Post-Devourer of Gods Dual Cosmilite Blades — Melee • Tier 8", DogMagenta),
+                TooltipEntry.Ability("Post-Devourer of Gods • Melee", DogMagenta),
 
-                TooltipEntry.Ability("LMB — 4-Step Dual-Blade Dimensional Combo & Reality Sever", HotCore),
-                TooltipEntry.Text("Alternating [c/FF26D6:Magenta] & [c/2AECFF:Cyan] chromatic glitch slashes -> simultaneous Twin X-Rend -> 360° Cosmilite Finisher.\nEvery 5th LMB hit (and the 4th Finisher) carves a detonating [c/2AECFF:DoG Laser Cross] on the foe & restores [c/FAF4FF:+30 Mana]!"),
+                TooltipEntry.Ability("Passive — Reality Sever", HotCore),
+                TooltipEntry.Text("Every 5th LMB hit and every combo finisher detonate a delayed laser cross and restore [c/FAF4FF:+30 Mana]."),
 
-                TooltipEntry.Ability("RMB (Hold -> Release) or Global [Weapon Skill 1–4] Hotkeys", DogCyan),
-                TooltipEntry.Bullet("[c/FF26D6:1. Dimensional Rift-Walk (9s • 110 MP):] Portals behind the boss & hovers blades-back for 1.5s; [c/FAF4FF:LMB] launches a massive cleaving dash toward cursor -> end portal warps >=650px from boss (+0.25s i-frames)!"),
-                TooltipEntry.Bullet("[c/2AECFF:2. DSP Devourer (50s • 200 MP):] Unleashes the iconic 10s DoG DSP assault: full-screen laser grids & a summoned Devourer of Gods whose jaws devour enemy projectiles!"),
-                TooltipEntry.Bullet("[c/884AFF:3. Cosmilite Overdrive (16s • 150 MP):] Ignites both blades with blazing cosmic rays & particle streams for 6s (+45% reach, +25% speed & extra rift seams!)."),
-                TooltipEntry.Bullet("[c/FF76F5:4. Godsplitter Sever (20s • 180 MP):] Opens a DoG Portal behind cursor/boss (300px boss priority), unleashes a giant razor cleave + full-screen DSP Laser Grid -> returns to start/safety (+0.25s i-frames)!"),
+                TooltipEntry.Ability("Skills — RMB Hold or [Weapon Skill 1–4]", DogCyan),
+                TooltipEntry.Bullet("[c/FF26D6:1. Dimensional Rift-Walk (9s • 110 MP):] Warps behind the boss; press [c/FAF4FF:LMB] within 1.5s to dash-cleave and disengage with brief invulnerability."),
+                TooltipEntry.Bullet("[c/2AECFF:2. DSP Devourer (50s • 200 MP):] Summons a 10s laser grid assault and a Devourer that destroys hostile projectiles."),
+                TooltipEntry.Bullet("[c/884AFF:3. Cosmilite Overdrive (16s • 150 MP):] For 6s grants [c/FAF4FF:+45% reach], [c/FAF4FF:+25% speed], and bonus rift strikes."),
+                TooltipEntry.Bullet("[c/FF76F5:4. Godsplitter Sever (20s • 180 MP):] Warps behind the boss for a heavy cleave and laser grid, then returns safely with brief invulnerability."),
 
                 TooltipEntry.Quote(
                     "«Two edges of the same devoured cosmos—one splits space, the other erases what remains.»"

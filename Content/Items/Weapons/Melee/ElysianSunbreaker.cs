@@ -585,16 +585,16 @@ public sealed class ElysianSunbreaker : CustomMeleeWeapon
             DividerWidth: 585f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Post-Providence Executioner Greataxe — Melee • Primordial Flame", ElysianMint),
+                TooltipEntry.Ability("Post-Providence • Melee", ElysianMint),
 
                 TooltipEntry.Ability("LMB — 5-Step Greataxe Combo", AmberFlame),
-                TooltipEntry.Text("2 rapid heavy diagonal cleaves -> rising vertical cleave ([c/FF860A:ignites the greataxe!]) -> short dash & horizontal cleave ->\ntriple vertical [c/FFFAD8:360° somersault] spins. Every strike inflicts [c/F27C16:Primordial Flame]."),
+                TooltipEntry.Text("5-step heavy combo inflicting [c/F27C16:Primordial Flame] on every hit."),
 
-                TooltipEntry.Ability("RMB — 4 Combo-Branch Techniques (Independent Cooldowns!)", HolyCore),
-                TooltipEntry.Bullet("[c/8EFA84:After Hit 1 or 2 (5s CD):] Contact-immune somersault flight firing [c/FFFAD8:4 simultaneous solar Crescents], pulsing 360° blasts & ending in a [c/FFFAD8:severing dash to cursor]."),
-                TooltipEntry.Bullet("[c/8EFA84:After Hit 3 (12s CD):] Teleports beneath & in front of boss -> [c/FFFAD8:2 uppercuts] (contact immune + 40% proj DR); press [c/8EFA84:RMB again] for [c/FFFAD8:360° Dive Slam -> safe-spot severing dash]!"),
-                TooltipEntry.Bullet("[c/8EFA84:After Hit 4 (16s CD):] Auto-aims boss (contact immune + [c/FFFAD8:70% proj DR]), warping to the [c/FFFAD8:nearest safe strike point] after each of 8 flaming cleaves!"),
-                TooltipEntry.Bullet("[c/8EFA84:After Hit 5 (25s CD):] High-speed invulnerable somersault spin-dash (+20% size) -> corner warp -> return spin -> [c/FFFAD8:final execution cut to cursor]!"),
+                TooltipEntry.Ability("RMB — 4 Combo-Branch Skills (Independent Cooldowns)", HolyCore),
+                TooltipEntry.Bullet("[c/8EFA84:After Hit 1–2 (5s CD):] Contact-immune spin firing 4 crescents and a cursor dash."),
+                TooltipEntry.Bullet("[c/8EFA84:After Hit 3 (12s CD):] Warps beneath the boss for twin uppercuts (contact immune, 40% proj DR); recast [c/8EFA84:RMB] for a dive slam and disengage."),
+                TooltipEntry.Bullet("[c/8EFA84:After Hit 4 (16s CD):] Auto-aimed 8-cleave boss blitz (contact immune, [c/FFFAD8:70% proj DR])."),
+                TooltipEntry.Bullet("[c/8EFA84:After Hit 5 (25s CD):] Invulnerable spin-dash blitz ending in a cursor execution cut."),
 
                 TooltipEntry.Quote(
                     "«Carved from the shattered core of the Profaned Goddess—every swing opens a different path of execution.»"

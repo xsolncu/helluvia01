@@ -239,11 +239,13 @@ public sealed class GelatinousTwinfangs : CustomMeleeWeapon
             DividerWidth: 495f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — 4-Step Ebonian & Crimulan Twinfang Dance", EbonianViolet),
-                TooltipEntry.Text("[c/A834FF:Ebonian] slash (-8 def) -> [c/F22244:Crimulan] counter (detonates Ebonian Gel for +55% bonus dmg)\n-> simultaneous dual X-cross cleave -> 360° spin launching 2 converging gel fangs."),
+                TooltipEntry.Ability("Post-Slime God / Pre-Wall of Flesh • Melee", EbonianViolet),
 
-                TooltipEntry.Ability("RMB (2 Charges • 4.5s) — Purified Gel Ricochet", CrimulanRed),
-                TooltipEntry.Text("Hurls an elastic spinning fang that [c/9CF6FF:ricochets up to 5 times] across enemies (or loops back\ninto a lone boss), flipping polarity (+18% dmg/bounce) and detonating on the 5th impact."),
+                TooltipEntry.Ability("LMB — Polarity Twinfang Combo", EbonianViolet),
+                TooltipEntry.Text("[c/A834FF:Ebonian] hits shred [c/A834FF:-8 defense]; [c/F22244:Crimulan] hits detonate it for [c/F22244:+55% bonus damage]."),
+
+                TooltipEntry.Ability("RMB (2 Charges • 4.5s) — Gel Ricochet", CrimulanRed),
+                TooltipEntry.Text("Throws a fang that [c/9CF6FF:ricochets up to 5 times] (+18% damage per bounce) and detonates on the 5th hit."),
 
                 TooltipEntry.Quote(
                     "«Split the god of slime in two, and both halves still bite toward the same throat.»"

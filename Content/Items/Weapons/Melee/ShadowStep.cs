@@ -1134,20 +1134,13 @@ public sealed class ShadowStep : CustomMeleeWeapon, ICorruptionGatedItem
             DividerWidth: 540f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Dual Phantom Daggers — Occult • Tier 4 Corruption (Anathema)", SlateAsh),
+                TooltipEntry.Ability("Post-Golem • Occult • Tier 4 Corruption", SlateAsh),
 
-                TooltipEntry.Ability("LMB — 4x 2.5D Horizontal Slashes + 360° Finisher", ColdSilver),
-                TooltipEntry.Text("Steps forward through 4 rapid 2.5D horizontal ink-smoke cuts, ending in a forward-converging 360° twin whirlwind."),
+                TooltipEntry.Ability("Parry [R] (Unlocks after 14s Held) — Shadow Parry", SlateAsh),
+                TooltipEntry.Text("0.2s parry window ([c/FFFFFF:70% proj DR]) banking [c/D8E8FF:+4s Awakening] per stack (max 12s). CD: [c/FFFFFF:2s success] / [c/8898B0:8s fail].\nAlso requires [c/FFFFFF:10 landed hits] before activating Awakening."),
 
-                TooltipEntry.Ability("Parry Key [R] (Unlocks after 14s held) — Shadow Parry (0.20s Window -> +4s)", SlateAsh),
-                TooltipEntry.Text("Unlocks after holding Shadow Step for [c/FFFFFF:14s]. Reduces projectile damage by [c/FFFFFF:70%] and banks [c/D8E8FF:+1 stack (4s, max 12s)].\nAwakening also requires [c/FFFFFF:10 landed hits] before RMB activation. CD: [c/FFFFFF:2s success] / [c/8898B0:8s fail]."),
-
-                TooltipEntry.Ability("RMB — Activate Awakening (Base) / Shadow Blink + Clones (Awakened • 2s CD)", Color.White),
-                TooltipEntry.Text("Press [c/FFFFFF:RMB] with stored stacks to enter [c/D8E8FF:Awakening] on demand. While Awakened, RMB executes a slicing\nshadow blink into a vertical double cleave spawning [c/FFFFFF:Shadow Clones] that lunge [c/D8E8FF:0.4s] later."),
-
-                TooltipEntry.Ability("AWAKENING — 100px LMB Shadow Dash & Special Criss-Cross Dash (-60% CD)", ColdSilver),
-                TooltipEntry.Bullet("[c/D8E8FF:Awakened LMB:] Every slash dashes [c/FFFFFF:100px] in invulnerable black shadow form, spawns [c/FFFFFF:2 Shadow Clones] on hit, and leaves huge smoke trails."),
-                TooltipEntry.Bullet("[c/D8E8FF:Awakened Dash (Double-Tap / Dash Key):] Sharp short shadow dash executing a compact [c/FFFFFF:Criss-Cross X-slash]\nwith [c/D8E8FF:60% shorter cooldown (0.20s)]!"),
+                TooltipEntry.Ability("RMB — Awakening / Awakened Shadow Blink (2s CD)", Color.White),
+                TooltipEntry.Text("Activates [c/D8E8FF:Awakening] when ready. While Awakened: RMB blinks with delayed Shadow Clones, LMB dashes invulnerably spawning clones, and dashing gains a [c/D8E8FF:-60% CD] cross-slash."),
 
                 TooltipEntry.Quote(
                     "«Omnes homines mortales sunt.»"

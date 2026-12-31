@@ -208,13 +208,13 @@ public sealed class BramblethornWhipblade : CustomMeleeWeapon
             DividerWidth: 485f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — 4-Hit Expanding Whipblade Combo (Inflicts TOXYN)", EmeraldGlow),
-                TooltipEntry.Text("3 extending segmented slashes stacking [c/B0FF60:TOXYN], ending in a 290px whipblade\nsnap (+2 stacks) that looses a fan of 5 high-velocity venomous thorn-needles."),
+                TooltipEntry.Ability("Pre-Boss (Jungle) • Melee", EmeraldGlow),
 
-                TooltipEntry.Ability("RMB (3s CD) — 600px Bramble Lash", ToxicLime),
-                TooltipEntry.Text("Uncoils the blade into a long thorny whip striking toward your cursor up to [c/B0FF60:600px],\ninflicting +2 [c/B0FF60:TOXYN] stacks and launching high-speed thorn-needles along the lash."),
+                TooltipEntry.Ability("LMB — Expanding Whipblade Combo", EmeraldGlow),
+                TooltipEntry.Text("4-hit combo stacking [c/B0FF60:TOXYN] (scaling defense-shredding corrosion), ending in a thorn-needle fan."),
 
-                TooltipEntry.Bullet("[c/B0FF60:TOXYN:] Stacking bio-corrosion (up to 10+ stacks) that shreds defense and scales\nwith world progression and TOXYN equipment."),
+                TooltipEntry.Ability("RMB (3s CD) — Bramble Lash", ToxicLime),
+                TooltipEntry.Text("Long-range whip lash applying [c/B0FF60:+2 TOXYN] stacks and firing piercing thorn-needles."),
 
                 TooltipEntry.Quote(
                     "«What bends in the canopy snaps back with ironwood teeth.»"

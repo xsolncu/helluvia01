@@ -119,13 +119,13 @@ public sealed class Carnifex : CustomMeleeWeapon, ICorruptionGatedItem
             DividerWidth: 495f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Occult Executioner Greatsword — Occult • Tier 3 Corruption (Apostate)", EmberScarlet),
+                TooltipEntry.Ability("Post-Evil Boss / Perforators • Occult • Tier 3 Corruption", EmberScarlet),
 
-                TooltipEntry.Ability("LMB (0.6s Windup) — Rising Cleave & Ground Shadow Blade", BloodCrimson),
-                TooltipEntry.Text("Winds back for [c/FFE8EC:0.6s] then tears upward in a brutal bottom-to-top vertical cleave,\nerupting a translucent black shadow blade beneath the enemy closest to your cursor."),
+                TooltipEntry.Ability("LMB (0.6s Windup) — Rising Shadow Cleave", BloodCrimson),
+                TooltipEntry.Text("Heavy vertical cleave that erupts a shadow blade beneath the enemy closest to your cursor."),
 
-                TooltipEntry.Ability("RMB (Hold 0.7s–3.0s) — Ninefold Shadow Judgment", BoneWhite),
-                TooltipEntry.Text("Accumulates [c/FF566C:2 shadow blades per second] (1s -> 2, 2s -> 4), surging to [c/FFE8EC:9 blades] at 3.0s.\nStrikes split evenly among nearby enemies—against a lone boss, [c/FF566C:all 9 erupt into it]."),
+                TooltipEntry.Ability("RMB (Hold 0.7s–3.0s) — Ninefold Judgment", BoneWhite),
+                TooltipEntry.Text("Charges [c/FF566C:2 shadow blades/sec], surging to [c/FFE8EC:9 blades] at 3s. Splits across nearby foes or concentrates all 9 on a lone boss."),
 
                 TooltipEntry.Quote(
                     "«Raise the iron from the dirt, and the earth itself answers in blackened steel.»"

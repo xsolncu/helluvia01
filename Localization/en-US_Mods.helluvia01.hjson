@@ -622,6 +622,26 @@ Items: {
 		DisplayName: Helluvia Sovereign Blade
 		Tooltip: ""
 	}
+
+	BlightglassPhial: {
+		DisplayName: Blightglass Phial
+		Tooltip: ""
+	}
+
+	HelluviaDummyItem: {
+		DisplayName: Helluvia Dummy Item
+		Tooltip: ""
+	}
+
+	Witchblood: {
+		DisplayName: Witchblood
+		Tooltip: ""
+	}
+
+	AlkahestOrb: {
+		DisplayName: Alkahest Orb
+		Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Sakura   {0} active   +{1}/frame   {2} skipped   update {3} ms   draw {4} ms
@@ -821,6 +841,25 @@ Configs: {
 
 		AnnounceUltimateSpawn: {
 			Label: Announce Ultimate Spawn
+			Tooltip: ""
+		}
+	}
+
+	HelluviaDummyClientConfig: {
+		DisplayName: Helluvia Dummy Client Config
+
+		AutoResetOnWeaponSwap: {
+			Label: Auto Reset On Weapon Swap
+			Tooltip: ""
+		}
+
+		StripAttackSpeedInNoMod: {
+			Label: Strip Attack Speed In No Mod
+			Tooltip: ""
+		}
+
+		DefaultRecordSeconds: {
+			Label: Default Record Seconds
 			Tooltip: ""
 		}
 	}
@@ -1316,6 +1355,7 @@ Projectiles: {
 	HelluviaFlagshipSkill2RecastHoldout.DisplayName: Helluvia Flagship Skill2 Recast Holdout
 	HelluviaFlagshipSkill3BeamHoldout.DisplayName: Helluvia Flagship Skill3 Beam Holdout
 	HelluviaFlagshipDashSpinHoldout.DisplayName: Helluvia Flagship Dash Spin Holdout
+	HelluviaDummyBolt.DisplayName: Helluvia Dummy Bolt
 }
 
 MonsterAffixes: {
@@ -1493,6 +1533,7 @@ NPCs: {
 	SanctuarySteward.DisplayName: Sanctuary Steward
 	SanctuaryWatchCaptain.DisplayName: Sanctuary Watch Captain
 	SapphireArbiterBoss.DisplayName: The Zero Axiom
+	HelluviaDummyNPC.DisplayName: Helluvia Dummy N P C
 }
 
 Biomes: {
@@ -1500,4 +1541,9 @@ Biomes: {
 		DisplayName: Tower Approach Biome
 		TownNPCDialogueName: the Tower Approach Biome
 	}
+}
+
+Conditions: {
+	MinaAzothStock: In Hardmode while Mina has stock
+	MinaAlkahestStock: In Hardmode while Mina has an Alkahest Orb in stock
 }

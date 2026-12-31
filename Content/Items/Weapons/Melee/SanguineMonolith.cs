@@ -696,20 +696,13 @@ public sealed class SanguineMonolith : CustomMeleeWeapon, ICorruptionGatedItem
             DividerWidth: 565f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Living Blood Greatsword — Occult • Tier 4 Corruption (Anathema)", DeepBurgundy),
+                TooltipEntry.Ability("Post-Golem • Occult • Tier 4 Corruption", DeepBurgundy),
 
-                TooltipEntry.Ability("BLOOD RESERVOIR — Overhead Living Blood (Hits +1.5–5% by Missing HP • Kills +5%)", BloodCrimson),
-                TooltipEntry.Text("Every [c/FFBCC6:20% Blood] grants [c/E21626:+10% Damage, +5% Atk Speed, +10% Move Speed, +2.5 HP/s Regen, +2.5% DR]\nand unlocks a new devastating finisher in your LMB combo!"),
+                TooltipEntry.Ability("Passive — Blood Reservoir (Hits & Kills Build Blood)", BloodCrimson),
+                TooltipEntry.Text("Every [c/FFBCC6:20% Blood] grants [c/E21626:+10% Damage, +5% AS, +10% MS, +2.5 HP/s, +2.5% DR] and unlocks higher combo tiers (up to 7 steps: Primordial Flame, homing needles, and -15% DEF)."),
 
-                TooltipEntry.Ability("LMB — Escalating Blood Combo (3 -> 7 Steps)", WetSpec),
-                TooltipEntry.Bullet("[c/FFBCC6:0–20% (Base 3):] Tight Vertical -> Horizontal -> Diagonal blood cuts."),
-                TooltipEntry.Bullet("[c/FFBCC6:20–40% (+4th):] Double 360° + +20% Horizontal 360° inflicting [c/E21626:Primordial Flame]."),
-                TooltipEntry.Bullet("[c/FFBCC6:40–60% (+5th):] Criss-Cross + [c/E21626:12 homing blood needles] (25% LMB dmg)."),
-                TooltipEntry.Bullet("[c/FFBCC6:60–80% (+6th):] Full-screen wide [c/E21626:Blood Cone Lunge] (-15% DEF for 12s + 8 needles around target)."),
-                TooltipEntry.Bullet("[c/FFBCC6:80–100% (+7th):] Full-screen [c/E21626:3D Kill Aura 360°] + 20 homing needles around player!"),
-
-                TooltipEntry.Ability("RMB (Hold) — Blood Shield & Lethal Blood Cocoon (>50% Blood • 120s CD)", BloodCrimson),
-                TooltipEntry.Text("Hold [c/FFBCC6:RMB] to raise a Blood Shield consuming [c/E21626:1.5% Blood per 1% HP] of blocked projectile damage.\nFatal damage at [c/FFBCC6:>50% Blood] wraps you in all overhead blood for 1s, then erupts restoring [c/E21626:1% Max HP per 1% Blood]!"),
+                TooltipEntry.Ability("RMB (Hold) — Blood Shield & Lethal Cocoon (120s CD)", WetSpec),
+                TooltipEntry.Text("Hold to block projectiles using Blood ([c/E21626:1.5% Blood per 1% HP]).\nFatal damage at [c/FFBCC6:>50% Blood] revives you after 1s, restoring [c/E21626:1% Max HP per 1% Blood]."),
 
                 TooltipEntry.Quote(
                     "«Spill enough crimson to drown the sky, and death itself loses its grip.»"

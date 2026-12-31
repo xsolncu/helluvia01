@@ -105,11 +105,13 @@ public sealed class SulphurMawSawblade : CustomMeleeWeapon
             DividerWidth: 495f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — 3-Step Motorized Chainsaw Combo (Inflicts TOXYN)", AcidLime),
-                TooltipEntry.Text("Grinding horizontal saw sweep -> rising acid uppercut -> 360° saw revolution.\nEvery swing flings boiling [c/94F82A:sulfurous acid globs and droplets] that stack [c/B0FF60:TOXYN]."),
+                TooltipEntry.Ability("Early Hardmode / Post-Aquatic Scourge • Melee", AcidLime),
 
-                TooltipEntry.Ability("RMB (Hold up to 2.6s • 6s CD) — Chain Overdrive & Acid Crescent", SulphurYellow),
-                TooltipEntry.Text("Revs the sawblade forward, relentlessly shredding enemies (~296px) while stacking [c/B0FF60:TOXYN].\nReleasing launches a serrated [c/94F82A:boiling acid crescent] that [c/F4FFD6:detonates TOXYN] for heavy burst."),
+                TooltipEntry.Ability("LMB — Chainsaw Combo", AcidLime),
+                TooltipEntry.Text("3-step saw combo flinging acid projectiles that stack [c/B0FF60:TOXYN]."),
+
+                TooltipEntry.Ability("RMB (Hold up to 2.6s • 6s CD) — Chain Overdrive", SulphurYellow),
+                TooltipEntry.Text("Shreds foes forward stacking [c/B0FF60:TOXYN]; release to launch an acid crescent that [c/F4FFD6:detonates TOXYN]."),
 
                 TooltipEntry.Quote(
                     "«Saltwater rusts iron—sulphurous acid just sharpens the teeth.»"

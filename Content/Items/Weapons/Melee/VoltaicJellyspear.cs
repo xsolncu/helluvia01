@@ -107,11 +107,13 @@ public sealed class VoltaicJellyspear : CustomMeleeWeapon
             ShowTitleLightning: true,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — 3-Step Pink Skybolt Spear Combo", NeonPink),
-                TooltipEntry.Text("Piercing lunge -> horizontal 360° spin (lightning left & right) -> heavy reverse 360°.\nEvery strike calls multiple [c/FF3EA8:neon-pink lightning bolts] down from the heavens."),
+                TooltipEntry.Ability("Post-Evil Boss / Queen Jellyfish • Melee", NeonPink),
 
-                TooltipEntry.Ability("RMB (4.5s CD) — WASD Voltaic Blink & Piercing Bolt", ElectricMagenta),
-                TooltipEntry.Text("Blinks [c/FFF2FA:~200px] along your [c/FF72D4:WASD] movement direction, immediately unleashing\nan animated spear lunge that discharges a piercing pink lightning lance forward."),
+                TooltipEntry.Ability("LMB — Skybolt Spear Combo", NeonPink),
+                TooltipEntry.Text("3-step spear combo calling down lightning bolts on every strike."),
+
+                TooltipEntry.Ability("RMB (4.5s CD) — Voltaic Blink", ElectricMagenta),
+                TooltipEntry.Text("Blinks along your [c/FF72D4:WASD] direction and immediately fires a piercing lightning lance."),
 
                 TooltipEntry.Quote(
                     "«Deep-sea voltage does not warn—it blinks, then splits the tide.»"

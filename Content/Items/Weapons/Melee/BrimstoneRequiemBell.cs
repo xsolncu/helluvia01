@@ -1261,16 +1261,16 @@ public sealed class BrimstoneRequiemBell : CustomMeleeWeapon
             DividerWidth: 640f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Post-Supreme Calamitas Cathedral Brimstone Censer War-Bell — Melee • Tier 9 (3/5)", BrimRed),
+                TooltipEntry.Ability("Post-Supreme Calamitas • Melee", BrimRed),
 
-                TooltipEntry.Ability("LMB — Inertial Pendulum Censer-Whip Combo & Acoustic Brimstone Resonance", CoreWhite),
-                TooltipEntry.Text("3-step heavy chained-bell whip (Sweep -> Reverse Backhand + 3 Homing Cinders -> 360° Clapper Slam).\nEvery strike rings an expanding [c/FF242E:Toll Soundwave] that burns incoming hostile projectiles & stacks\n[c/FF8A2A:Brimstone Resonance] (up to 5×: burning DoT & +6% Bell damage per stack)!"),
+                TooltipEntry.Ability("LMB — Censer-Whip & Brimstone Resonance", CoreWhite),
+                TooltipEntry.Text("Every strike destroys nearby hostile projectiles and stacks [c/FF8A2A:Brimstone Resonance] (up to 5×: burn DoT & +6% Bell damage per stack)."),
 
-                TooltipEntry.Ability("RMB (Hold -> Release) or Global [Weapon Skill 1–4] Hotkeys", EmberOrange),
-                TooltipEntry.Bullet("[c/FF242E:1. Tolling Bell (3× 18s CD • 0s between • 9s • Max 3 • >=430px):] Suspends a glowing Cathedral Bell from a smoky crimson rift.\n   Striking a bell releases a [c/FFECCE:500px 2D shockwave] applying Primordial Flame, chaining to all bells hit & blasting all foes with overhead beams!\n   [c/FF8A2A:Cast directly on a bell (30s CD):] warps to it, destroying the bell while triggering ALL of its strike effects!"),
-                TooltipEntry.Bullet("[c/FF8A2A:2. Censer Whip-Vortex (14s • 100 MP • HOLD):] Hold to escalate size (up to 80% screen in 5s), +50% speed, and MS/responsiveness (-50% -> +50%)!\n   Past [c/FFECCE:5.0s], hits stack Primordial Flame; releasing calls [c/FF242E:3× Giant Overhead Pillars] on ALL foes applying [c/FF8A2A:60× Primordial Flame]!"),
-                TooltipEntry.Bullet("[c/FFECCE:3. Bell of Doom (28s • 130 MP • 9s):] Plunges the world into muffled darkness lit across the screen by crimson radiance (highlighting all foes & bullets).\n   Grants [c/FF8A2A:+50% MS, 100% control & 10–15 HP/s]. Every 1.5s erupts with red smoke, [c/FF242E:×8 LMB shockwave], heavy PF stacks & +25% overhead beams!"),
-                TooltipEntry.Bullet("[c/FF242E:4. Requiem Parry (0.20s window • 8s fail / 30s success CD • 95 MP):] Heavily slows you during the parry stance.\n   Taking damage summons a Counter Bell blasting all foes from above ([c/FF8A2A:25× Primordial Flame]) & warps you safely >=700px away!"),
+                TooltipEntry.Ability("Skills — RMB Hold or [Weapon Skill 1–4]", EmberOrange),
+                TooltipEntry.Bullet("[c/FF242E:1. Tolling Bell (3× 18s CD • Max 3 • 9s):] Places a bell; striking it triggers an AoE shockwave, chains to other bells, and applies Primordial Flame. Cast on a bell (30s CD) to warp and shatter it."),
+                TooltipEntry.Bullet("[c/FF8A2A:2. Censer Vortex (14s • 100 MP • Hold):] Scales reach, speed, and mobility up to 5s; past 5s stacks Primordial Flame and releasing calls [c/FF242E:heavy overhead pillars] (60× PF)."),
+                TooltipEntry.Bullet("[c/FFECCE:3. Bell of Doom (28s • 130 MP • 9s):] Highlights foes and bullets while granting [c/FF8A2A:+50% move speed] and [c/FF8A2A:10–15 HP/s], pulsing massive AoE shockwaves every 1.5s."),
+                TooltipEntry.Bullet("[c/FF242E:4. Requiem Parry (0.2s • 8s/30s CD • 95 MP):] Taking damage blasts all foes (25× PF) and warps you to safety."),
 
                 TooltipEntry.Quote(
                     "«Ask not for whom the brimstone tolls—the cathedral remembers every sin.»"

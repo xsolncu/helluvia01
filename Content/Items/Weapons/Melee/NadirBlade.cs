@@ -227,11 +227,13 @@ public sealed class NadirBlade : CustomMeleeWeapon
             ShowTitleLightning: true,
             Entries: new TooltipEntry[]
             {
+                TooltipEntry.Ability("Post-Moon Lord • Melee", ElectricCyan),
+
                 TooltipEntry.Ability("LMB — Horizon Severance", ElectricCyan),
-                TooltipEntry.Text("4-strike spatial odachi combo laced with void lightning.\nEach hit applies Nadir Mark stacks (+2 on finisher, up to 15 stacks)."),
+                TooltipEntry.Text("4-step odachi combo stacking [c/2ED8FF:Nadir Marks] (+2 on finisher, up to 15 stacks)."),
 
                 TooltipEntry.Ability("RMB (2 Charges) — Sky-Rift Barrage", new Color(160, 145, 255)),
-                TooltipEntry.Text("Consumes all Nadir Marks on the target, tearing open (1 + Marks) overhead X-rifts\nthat hover for 1s before rapidly plunging through the enemy in sequence."),
+                TooltipEntry.Text("Consumes all Nadir Marks on the target to unleash [c/F2FCFF:(1 + Marks)] delayed plunging rifts."),
 
                 TooltipEntry.Quote(
                     "«Where the horizon breaks, distance ceases to forgive.»"

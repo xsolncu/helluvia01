@@ -1216,17 +1216,17 @@ public sealed class EclipseOfTheEnvoy : CustomMeleeWeapon
             DividerWidth: 620f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Post-Signus Cursed Cosmic Assassin Odachi — Melee • Tier 8 (5/5)", SignusCrimson),
+                TooltipEntry.Ability("Post-Signus • Melee", SignusCrimson),
 
-                TooltipEntry.Ability("LMB — 5-Step Shadow Flow Combo & Delayed Shadow Echo", RoseCore),
-                TooltipEntry.Text("Obsidian Draw -> Umbral Corkscrew (290°) -> [c/BA56FF:Umbral Scissor-Snap] (565px remote shadow shears, 2 hits!) -> Crimson Cross (2 hits) ->\n[c/F6E0FF:Eclipse Horizon] (400° Crit) leaves a Signus Shadow Clone duplicating the slash 0.25s later (+25 MP)!"),
+                TooltipEntry.Ability("LMB — 5-Step Shadow Combo", RoseCore),
+                TooltipEntry.Text("5-step odachi combo; the finisher leaves a delayed shadow echo and restores [c/F6E0FF:+25 Mana]."),
 
-                TooltipEntry.Ability("RMB (Hold -> Release) or Global [Weapon Skill 1–4] Hotkeys", PurpleBolt),
-                TooltipEntry.Bullet("[c/D61A52:1. Shadow Blink-Cut (7s / 12s • 90 MP):] Dash-cut + delayed echo. During Domain / Eclipse+Domain, clicking near a Lantern shatters it with FULL invulnerability (12s CD; vulnerable otherwise)!"),
-                TooltipEntry.Bullet("[c/BA56FF:2. Signus Phantom Barrage (13s / 20s • 130 MP):] Base: 3× 100%-homing Signus clones! In Eclipse: 12s overhead Lantern Mark on foes (+20% Crit Chance/Dmg, +1% dmg/hit up to 40 stacks, 20s CD after).\n   In Eclipse + Domain: ALL Arena Lanterns shine spotlight cones at the boss (+25% debuff power per hitting lantern)!"),
-                TooltipEntry.Bullet("[c/ECD2FF:3. Nocturne of the Envoy (10s • CD ticks while active • 100 MP):] Z-depth darkness lit by ornate Signus Lanterns (recast to cancel).\n   Near Lantern (slow decay): +50% MS, +25% AS, +50% control, +30% Crit & +8 HP/s • In Darkness: -30% MS, -15% AS, -12% DR!"),
-                TooltipEntry.Bullet("[c/D666FF:4. Eclipse Gaze (Toggle 5s CD • 100 MP):] Total darkness + violet gaze cone (reveals foes/bullets for 1.0s after leaving beam!), +20% MS, +70% control & 1× Shadow Dodge (45s CD, >=300px)!"),
-                TooltipEntry.Bullet("[c/FFFFFF:COMBO — Eclipse + Domain (30s CD):] Locks ALL Lantern buffs at 100%, restores eternal highlight, rises the Violet Sun & pops Z-depth Lanterns with PixelSort flash + Z/Opacity phasing!"),
+                TooltipEntry.Ability("Skills — RMB Hold or [Weapon Skill 1–4]", PurpleBolt),
+                TooltipEntry.Bullet("[c/D61A52:1. Shadow Blink-Cut (7s / 12s • 90 MP):] Dash-cut with delayed echo. Clicking a Lantern during Domain shatters it with full invulnerability (12s CD)."),
+                TooltipEntry.Bullet("[c/BA56FF:2. Phantom Barrage (13s / 20s • 130 MP):] 3 homing clones. In Eclipse: marks foes for 12s ([c/F6E0FF:+20% Crit Chance/Dmg], stacking +1% dmg/hit up to 40×; amplified by Domain Lanterns)."),
+                TooltipEntry.Bullet("[c/ECD2FF:3. Nocturne Domain (10s • 100 MP):] Toggle darkness with Lanterns. Near Lanterns: [c/F6E0FF:+50% MS, +25% AS, +30% Crit, +8 HP/s]. In darkness: -30% MS, -15% AS, -12% DR."),
+                TooltipEntry.Bullet("[c/D666FF:4. Eclipse Gaze (Toggle • 5s CD • 100 MP):] Reveals foes/bullets in cone, grants [c/F6E0FF:+20% MS], and 1 automatic Shadow Dodge (45s CD)."),
+                TooltipEntry.Bullet("[c/FFFFFF:Eclipse + Domain (30s CD):] Locks all Lantern buffs at 100% with full visibility."),
 
                 TooltipEntry.Quote(
                     "«Beneath the violet sun, every shadow has eyes and every soul falls like snow.»"

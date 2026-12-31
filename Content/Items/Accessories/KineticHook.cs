@@ -14,7 +14,7 @@ namespace helluvia01.Content.Items.Accessories;
 
 public sealed class KineticHook : BaseAccessory
 {
-    // Замени на "helluvia01/Content/Items/Accessories/KineticHook", когда добавишь свой PNG.
+    // Удали это переопределение, когда добавишь Content/Assets/Items/Accessories/KineticHook.png (BaseAccessory подхватит его автоматически).
     public override string Texture => "Terraria/Images/Item_" + ItemID.DualHook;
 
     public override AccessoryProfile Profile => KogHookProfile.Default;

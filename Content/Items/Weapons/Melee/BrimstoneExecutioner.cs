@@ -230,15 +230,13 @@ public sealed class BrimstoneExecutioner : CustomMeleeWeapon, ICorruptionGatedIt
             DividerWidth: 505f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Colossal Occult Executioner Greatsword — Occult • Tier 3 Corruption (Apostate)", DarkBurgundy),
+                TooltipEntry.Ability("Post-Brimstone Elemental • Occult • Tier 3 Corruption", DarkBurgundy),
 
-                TooltipEntry.Ability("LMB — Rapid Brimstone Cross Flurry (Inflicts Primordial Flame)", MoltenOrange),
-                TooltipEntry.Text("Fast diagonal cross-cleaves wreathed in black-orange fire, launching colossal twin\n[c/FF8618:vertical & horizontal burning crescents] on every slash."),
+                TooltipEntry.Ability("LMB — Brimstone Cross Flurry", MoltenOrange),
+                TooltipEntry.Text("Fast cross-cleaves firing twin burning crescents and stacking [c/FF8618:Primordial Flame]."),
 
-                TooltipEntry.Ability("RMB (1.5s Charge • 11s CD) — Full-Screen Primordial Cataclysm", FurnaceGold),
-                TooltipEntry.Text("After [c/FFF0BC:1.5s], unleashes a colossal [c/FF8618:screen-spanning primordial flame crescent] that tears\nthrough terrain and foes, dealing rapid ticking damage and stacking [c/FF8618:Primordial Flame]."),
-
-                TooltipEntry.Bullet("[c/FF8618:Primordial Flame:] Stacking world-scaling incineration (up to 20 stacks) that shreds\ndefense and erupts in fiery bursts as stacks climb."),
+                TooltipEntry.Ability("RMB (1.5s Charge • 11s CD) — Primordial Cataclysm", FurnaceGold),
+                TooltipEntry.Text("After [c/FFF0BC:1.5s], unleashes a terrain-piercing, screen-wide crescent dealing rapid hits and heavy [c/FF8618:Primordial Flame]."),
 
                 TooltipEntry.Quote(
                     "«Black ash hides the blade; molten orange announces the verdict.»"

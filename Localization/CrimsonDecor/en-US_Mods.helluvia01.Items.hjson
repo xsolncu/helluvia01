@@ -358,3 +358,13 @@ CalamityTwinScythes: {
 	DisplayName: Calamity Twin Scythes
 	Tooltip: ""
 }
+
+AzothOrb: {
+	DisplayName: Azoth Orb
+	Tooltip: ""
+}
+
+ShattersealOrb: {
+	DisplayName: Shatterseal Orb
+	Tooltip: ""
+}

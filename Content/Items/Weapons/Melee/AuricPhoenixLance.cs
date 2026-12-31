@@ -1137,17 +1137,15 @@ public sealed class AuricPhoenixLance : CustomMeleeWeapon
             DividerWidth: 640f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Post-Yharon Ultra-Fast Dragon-Phoenix Spear — Melee • Tier 9 (1/5)", AuricGold),
+                TooltipEntry.Ability("Post-Yharon • Melee", AuricGold),
 
-                TooltipEntry.Ability("RMB (Tap Cycle / Hold Wheel) or [Weapon Skill 1–3] — 3 Combat Stances", SolarCore),
-                TooltipEntry.Bullet("[c/FFCE1A:1. Phoenix Rebirth (+24% AS):] Blistering 3-axis 360° spear spins (Vertical 360° -> Horizontal 360° -> Diagonal 360° Finale + 3 Homing Feathers)! Near-miss dash arms [c/FFF276:1.0s LMB Counter] firing a colossal Solar Spear with ZERO slowdown!"),
-                TooltipEntry.Bullet("[c/FF600C:2. Dragonfire Cleave:] Colossal sweeping slashes (+35% radius, +10% dmg)! Once every 8s, dashing phases straight through hostile projectiles!"),
-                TooltipEntry.Bullet("[c/FFF276:3. Solar Flare Thrust:] Blistering rapid spear thrusts firing piercing Fire Lasers! Shorter dash CD, faster dash & automatic homing lunge strike!"),
+                TooltipEntry.Ability("Stances — RMB (Tap / Hold) or [Weapon Skill 1–3]", SolarCore),
+                TooltipEntry.Bullet("[c/FFCE1A:1. Phoenix Rebirth (+24% Speed):] Fast 360° combos with homing feathers. Near-miss dash arms a [c/FFF276:1s LMB Counter]."),
+                TooltipEntry.Bullet("[c/FF600C:2. Dragonfire Cleave (+35% Reach • +10% Dmg):] Heavy sweeps. Every [c/FFF276:8s], dashing phases through projectiles."),
+                TooltipEntry.Bullet("[c/FFF276:3. Solar Flare Thrust:] Rapid piercing thrusts, shorter dash cooldown, and auto-homing lunge."),
 
-                TooltipEntry.Ability("6 Unique Attack-Weave Combinations (2 Attacks -> Swap -> 2 Attacks -> Swap!)", DragonFlame),
-                TooltipEntry.Bullet("[c/FFCE1A:1×2 -> 3×2 -> 2:] [c/FFF276:360° Solar Cataclysm Tornado] — insane full-screen 360° fire vortex + 4 orbiting Flarenados!"),
-                TooltipEntry.Bullet("[c/FF600C:1×2 -> 2×2 -> 3:] [c/FFF276:Orbital Laser Storm] (8× star-grid lasers) • [c/FF600C:2×2 -> 1×2 -> 3:] [c/FFF276:Supernova Lance Rain] (9 falling spears)!"),
-                TooltipEntry.Bullet("[c/FFCE1A:2×2 -> 3×2 -> 1:] [c/FFF276:Phoenix Rebirth Nova] (clears bullets +45 HP + 3 spears) • [c/FFCE1A:3×2 -> 1×2 -> 2:] [c/FFF276:Draconic Guillotine] • [c/FFCE1A:3×2 -> 2×2 -> 1:] [c/FFF276:Yharon 12-Orb Solar Ring]!"),
+                TooltipEntry.Ability("Stance-Weave Finishers (2 Hits -> Swap -> 2 Hits -> Swap)", DragonFlame),
+                TooltipEntry.Text("Chaining all 3 stances unleashes one of 6 unique finishers based on order (tornado, orbital lasers, spear rain, bullet-clear +45 HP nova, guillotine, or solar orb ring)."),
 
                 TooltipEntry.Quote(
                     "«Spin the flame, weave the three stances, and drown the battlefield in the sun-dragon's wrath.»"

@@ -286,11 +286,13 @@ public sealed class ClockworkPilebunker : CustomMeleeWeapon
             DividerWidth: 505f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — Hydraulic Piston Strikes & 10-Hit Full Charge (+20 Armor Pen)", SteamAmber),
-                TooltipEntry.Text("Drives pressurized fire-steam pikes forward (~278px), building [c/FFA42A:Full Charge in 10 hits].\nAt [c/FFECAA:Full Charge Overdrive (15 strikes):] [c/FFA42A:+25% damage], [c/FFECAA:+25% attack speed], and [c/FFA42A:+65% beam length]."),
+                TooltipEntry.Ability("Early Hardmode • Melee", SteamAmber),
 
-                TooltipEntry.Ability("RMB (Hold -> Release • 5.5s CD) — Furnace Jet Flight & Release Blast", FurnaceOrange),
-                TooltipEntry.Text("Hold RMB to blast roaring flame from the rear and fly toward your cursor (rapidly burning charge).\n[c/FFECAA:Release RMB] to unleash a [c/FFA42A:long fire beam & blast]—massively stronger and longer at Full Charge."),
+                TooltipEntry.Ability("LMB — Piston Strikes (+20 Armor Pen)", SteamAmber),
+                TooltipEntry.Text("Builds [c/FFA42A:Full Charge in 10 hits]. Overdrive lasts [c/FFECAA:15 strikes] with [c/FFA42A:+25% damage], [c/FFECAA:+25% speed], and [c/FFA42A:+65% reach]."),
+
+                TooltipEntry.Ability("RMB (Hold -> Release • 5.5s CD) — Furnace Jet", FurnaceOrange),
+                TooltipEntry.Text("Hold to fly toward your cursor (drains charge). Release for a heavy forward blast—massively empowered at Full Charge."),
 
                 TooltipEntry.Quote(
                     "«Ten strikes to redline the boiler—then ride the exhaust straight through the furnace.»"

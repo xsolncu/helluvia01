@@ -716,12 +716,13 @@ public sealed class TectonicMonolith : CustomMeleeWeapon
             DividerWidth: 555f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — 6-Step Multi-Plane 360° Greatsword Combo + 2.5D Seismic Crescents", MagmaAmber),
-                TooltipEntry.Text("Cycles [c/FFF0AE:2x Horizontal 360° -> 2x Diagonal 360° -> 2x Vertical 360°], striking far past the blade\nand launching flying [c/FF941C:2.5D earthen-amber crescents] aligned to each swing's exact plane."),
+                TooltipEntry.Ability("Post-Golem • Melee", MagmaAmber),
 
-                TooltipEntry.Ability("RMB (Hold) — Tectonic Guard (-40% -> -80% Proj Dmg) -> LMB Quake Slam (20s CD)", SolarCore),
-                TooltipEntry.Text("Hold [c/FFF0AE:RMB] to guard: reduces projectile damage by [c/FF941C:40% + 10%/stack] (up to 5x), shoving you back and slowing [c/FF941C:60% for 2s].\nBlocking a [c/FF4C38:6th projectile at 5/5] shatters guard: deals [c/FF4C38:+30% extra damage] and [c/FF4C38:disarms you for 4s]!"),
-                TooltipEntry.Bullet("[c/FFF0AE:Tectonic Quake (RMB + LMB • 20s CD):] Consumes all Guard stacks to unleash a massive earthen slam (size & damage scale directly with stacks) hurling boulders!"),
+                TooltipEntry.Ability("LMB — Seismic Greatsword Combo", MagmaAmber),
+                TooltipEntry.Text("6-step 360° combo launching piercing seismic crescents."),
+
+                TooltipEntry.Ability("RMB (Hold) — Tectonic Guard & Quake (20s CD)", SolarCore),
+                TooltipEntry.Text("Reduces projectile damage by [c/FF941C:40% + 10%/stack] (max 5×; slows 60% for 2s). Blocking a [c/FF4C38:6th hit] shatters guard (+30% damage & 4s disarm).\nPress [c/FFF0AE:LMB while guarding (20s CD)] to consume all stacks for a scaling earthen slam."),
 
                 TooltipEntry.Quote(
                     "«Carved from the temple's cornerstone—it does not parry the storm, it outlasts it.»"

@@ -405,13 +405,13 @@ public sealed class TidebreakerHarpoon : CustomMeleeWeapon
             DividerWidth: 485f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — 5-Hit Chained Harpoon Combo (~300px Reach)", SeaAzure),
-                TooltipEntry.Text("2 horizontal chain sweeps -> 1 piercing forward lunge -> 2 rapid 2.5D diagonal\ncrossing slashes along the chain."),
+                TooltipEntry.Ability("Post-Desert Scourge • Melee", SeaAzure),
 
-                TooltipEntry.Ability("RMB — Heavy Ballistic Anchor Throw & Rip", BiolumTurq),
-                TooltipEntry.Text("Hurls the heavy harpoon on a chain, lodging inside struck enemies (snaps beyond 1000px\nor recalls immediately when switching weapons). Deals [c/36C6F5:+30% higher DPS than LMB] while lodged:"),
-                TooltipEntry.Bullet("[c/36E8E4:LMB while lodged (2s CD):] Pull-dash ~200px toward the target with contact invulnerability."),
-                TooltipEntry.Bullet("[c/E8FDFF:RMB while lodged (5s CD after blast):] Rip the harpoon free for an extra [c/36E8E4:300% critical damage] blast."),
+                TooltipEntry.Ability("LMB — Chained Harpoon Combo", SeaAzure),
+                TooltipEntry.Text("5-hit chained harpoon combo."),
+
+                TooltipEntry.Ability("RMB — Ballistic Anchor & Rip", BiolumTurq),
+                TooltipEntry.Text("Lodges the harpoon inside an enemy for [c/36C6F5:+30% higher DPS] (recalls on swap).\nWhile lodged: [c/36E8E4:LMB (2s CD)] pull-dashes with contact immunity; [c/E8FDFF:RMB (5s CD)] rips free for a [c/36E8E4:300% Crit] blast."),
 
                 TooltipEntry.Quote(
                     "«Dragged like an anchor on land; once buried in flesh, the tide decides who moves.»"

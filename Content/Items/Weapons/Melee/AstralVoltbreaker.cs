@@ -1236,19 +1236,16 @@ public sealed class AstralVoltbreaker : CustomMeleeWeapon
             DividerWidth: 610f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Post-Storm Weaver Cosmic Lightning Dagger — Melee • Tier 8", ElectricCyan),
+                TooltipEntry.Ability("Post-Storm Weaver • Melee", ElectricCyan),
 
-                TooltipEntry.Ability("LMB — 4-Step Lightning Lunge Combo & Storm Mist Dashes", WhiteBolt),
-                TooltipEntry.Text("Rapid smooth lightning strikes & triple flurries. Passively arcs [c/AAE4FF:700px Chain White-Blue Lightning] at nearby foes.\nHolding >10s spawns [c/38D6FF:Storm Mist Clouds]; [c/F5FCFF:LMB a Mist] to transform into a Living Lightning Bolt & dash through foes!"),
+                TooltipEntry.Ability("Passives — Chain Arcs, Mist Dashes & Static Reflex", WhiteBolt),
+                TooltipEntry.Text("Passively chains lightning to nearby foes. Holding >10s spawns [c/38D6FF:Storm Mists] — click [c/F5FCFF:LMB] on one to dash through enemies.\nAfter 12s held, dodges 1 projectile every [c/38D6FF:30s]. Spending [c/F5FCFF:3000 Mana] triggers [c/38D6FF:10s Cosmic Overcharge] (enhanced LMB, RMB & Shift dashes)."),
 
-                TooltipEntry.Ability("RMB (Hold -> Release) or Global [Weapon Skill 1–4] Hotkeys", StormViolet),
-                TooltipEntry.Bullet("[c/38D6FF:1. Arc-Weave (9s • 100 MP):] Curved dash >=600px to safety—never clips tiles & weaves between projectiles!"),
-                TooltipEntry.Bullet("[c/38D6FF:2. Volt Pierce (10s • 100 MP):] Invulnerable boss-homing Arc-Weave pierce & through-blowout -> safe teleport >=500px from boss."),
-                TooltipEntry.Bullet("[c/38D6FF:3. Overvolt Surge (16s • 150 MP):] 4s charge: 3× invulnerable 600px LMB dashes; hit within 0.35s after a dash teleports to safety!"),
-                TooltipEntry.Bullet("[c/38D6FF:4. Astral Anchor (20s • 200 MP):] Fast homing throw; LMB teleports into embedded dagger (invuln electric blast) -> Arc-Weave >=600px from boss!"),
-
-                TooltipEntry.Ability("PASSIVE: Static Reflex (>12s Held • 30s CD) & 3000 MP COSMIC OVERCHARGE (10s)", WhiteBolt),
-                TooltipEntry.Text("Every 30s dodges 1 projectile with a sideways lightning dash. Spending [c/38D6FF:3000 Mana] on the 4 skills ignites [c/F5FCFF:10s Cosmic Overcharge]:\nLMB = 50%-screen Criss-Cross dashes (~70% invuln uptime), RMB (3s CD) = invuln boss blitz + safe warp, [c/38D6FF:Shift] = invuln boss piercing lunge!"),
+                TooltipEntry.Ability("Skills — RMB Hold or [Weapon Skill 1–4]", StormViolet),
+                TooltipEntry.Bullet("[c/38D6FF:1. Arc-Weave (9s • 100 MP):] Projectile-weaving escape dash to safety."),
+                TooltipEntry.Bullet("[c/38D6FF:2. Volt Pierce (10s • 100 MP):] Invulnerable boss-homing pierce and safe disengage."),
+                TooltipEntry.Bullet("[c/38D6FF:3. Overvolt Surge (16s • 150 MP):] 4s buff granting 3 invulnerable LMB dashes; getting hit right after warps to safety."),
+                TooltipEntry.Bullet("[c/38D6FF:4. Astral Anchor (20s • 200 MP):] Homing throw; press [c/F5FCFF:LMB] to warp-detonate invulnerably and disengage."),
 
                 TooltipEntry.Quote(
                     "«Weave between every bolt of the storm—until you become the lightning itself.»"

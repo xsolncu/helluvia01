@@ -180,11 +180,13 @@ public sealed class MyceliumCrescent : CustomMeleeWeapon
             DividerWidth: 485f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — 6-Step 3D Dual-Axis Kill-Aura Dance", ElectricBlue),
-                TooltipEntry.Text("Simultaneously slashes with both compact fungal sickles across intersecting 3D planes,\nweaving a wide bioluminescent aura of trails that strikes far beyond the blades themselves."),
+                TooltipEntry.Ability("Post-Crabulon • Melee", ElectricBlue),
 
-                TooltipEntry.Ability("RMB — Twin Ricochet Crescent Throw", BiolumCyan),
-                TooltipEntry.Text("Hurls the first sickle followed by the second; each ricochets across up to [c/3EEEFF:3 targets]\nbefore returning. You remain [c/E2FCFF:disarmed] until both sickles return to your hands."),
+                TooltipEntry.Ability("LMB — Dual Sickle Flurry", ElectricBlue),
+                TooltipEntry.Text("Wide 6-step dual-sickle combo striking around you."),
+
+                TooltipEntry.Ability("RMB — Twin Ricochet Throw", BiolumCyan),
+                TooltipEntry.Text("Throws both sickles; each ricochets across up to [c/3EEEFF:3 enemies] before returning (disarmed until both return)."),
 
                 TooltipEntry.Quote(
                     "«Two small hooks in hand; an entire storm of spores around the body.»"

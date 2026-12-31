@@ -286,11 +286,13 @@ public sealed class OverdriveRailLance : CustomMeleeWeapon
             DividerWidth: 515f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — Long-Range Electromagnetic Rail Thrusts (+25 Armor Pen)", ElectricCyan),
-                TooltipEntry.Text("Fires extended plasma rail-wedges (~430–645px), charging the [c/40E8FF:Overdrive Capacitor] (+12%/hit).\nAt [c/F0FCFF:Overdrive (6s duration):] +20% attack speed and LMB rail-beams pierce [c/40E8FF:past the edge of the screen]!"),
+                TooltipEntry.Ability("Post-Destroyer • Melee", ElectricCyan),
 
-                TooltipEntry.Ability("RMB (1s CD • 55 Mana) — Supersonic Rail-Lance Cursor Dash", ArcWhite),
-                TooltipEntry.Text("Launches forward in an electromagnetic dash toward your cursor.\nAt [c/F0FCFF:Overdrive:] grants [c/40E8FF:contact damage immunity] and strikes for [c/F0FCFF:1000% LMB damage] (Crit + plasma detonations)."),
+                TooltipEntry.Ability("LMB — Rail Thrusts (+25 Armor Pen)", ElectricCyan),
+                TooltipEntry.Text("Builds [c/40E8FF:Overdrive] (+12%/hit). At 100%, grants [c/F0FCFF:6s Overdrive]: +20% speed and full-screen piercing rail beams."),
+
+                TooltipEntry.Ability("RMB (1s CD • 55 MP) — Rail-Lance Dash", ArcWhite),
+                TooltipEntry.Text("High-speed dash toward cursor. During Overdrive: [c/40E8FF:contact immunity] and [c/F0FCFF:1000% Crit damage]."),
 
                 TooltipEntry.Quote(
                     "«Two titanium rails, one capacitor at redline—and the horizon splits in half.»"

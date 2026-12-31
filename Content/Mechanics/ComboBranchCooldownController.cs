@@ -5,12 +5,14 @@ namespace helluvia01.Content.Mechanics;
 
 /// <summary>
 /// Переиспользуемый контроллер независимых перезарядок ПКМ-веток, зависящих от текущего шага комбо ЛКМ.
-/// Хранит последний выполненный шаг комбо, окно активации ветки и отдельный КД для каждой из N веток!
+/// Хранит последний выполненный шаг комбо, окно активации ветки и отдельный КД для каждой из N веток
+/// с автоматической поддержкой Weapon Skill CDR (WeaponSkillCdrContext).
 /// </summary>
 public sealed class ComboBranchCooldownController
 {
     private readonly int[] _cooldowns;
     private readonly int[] _maxCooldowns;
+    private float _cdrStepAccumulator;
 
     public int LastBranchIndex { get; private set; } = -1;
     public int BranchWindowTicksLeft { get; private set; }
@@ -49,9 +51,6 @@ public sealed class ComboBranchCooldownController
         BranchWindowTicksLeft = BranchWindowMaxTicks;
     }
 
-    /// <summary>
-    /// Проверяет, можно ли запустить ПКМ-ветку прямо сейчас (есть активное окно шага и её личный КД == 0).
-    /// </summary>
     public bool CanTriggerActiveBranch(out int branchIndex)
     {
         if (HasActiveWindow && IsBranchReady(LastBranchIndex))
@@ -63,9 +62,6 @@ public sealed class ComboBranchCooldownController
         return false;
     }
 
-    /// <summary>
-    /// Запускает личный КД выбранной ветки и закрывает текущее окно комбо-связки.
-    /// </summary>
     public bool TryConsumeActiveBranch(out int branchIndex)
     {
         if (!CanTriggerActiveBranch(out branchIndex))
@@ -79,10 +75,12 @@ public sealed class ComboBranchCooldownController
 
     public void Tick()
     {
+        int step = WeaponSkillCdrContext.ConsumeStepTicks(ref _cdrStepAccumulator, WeaponSkillCdrContext.CurrentCdrFraction);
+
         for (int i = 0; i < _cooldowns.Length; i++)
         {
             if (_cooldowns[i] > 0)
-                _cooldowns[i]--;
+                _cooldowns[i] = Math.Max(0, _cooldowns[i] - step);
         }
 
         if (BranchWindowTicksLeft > 0)
@@ -96,6 +94,7 @@ public sealed class ComboBranchCooldownController
     public void Reset()
     {
         Array.Clear(_cooldowns, 0, _cooldowns.Length);
+        _cdrStepAccumulator = 0f;
         LastBranchIndex = -1;
         BranchWindowTicksLeft = 0;
     }

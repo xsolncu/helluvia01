@@ -544,14 +544,13 @@ public sealed class EidolonRiftscythe : CustomMeleeWeapon, ICorruptionGatedItem
             DividerWidth: 560f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Astral Rift War-Scythe — Occult • Tier 3 Corruption (Apostate)", CultistGold),
+                TooltipEntry.Ability("Post-Lunatic Cultist • Occult • Tier 3 Corruption", CultistGold),
 
-                TooltipEntry.Ability("LMB — 6-Step Variable-Tempo Combo & Under-Rift Scythe Strikes", AstralViolet),
-                TooltipEntry.Text("Cycles 6 slashes of shifting tempo (fast sweeps, X-cross, heavy guillotine, lightning 360° & grand 360°).\nEvery hit opens an [c/60E4FF:astral rift beneath the enemy] slicing upward and stacking [c/F2CC6C:Eidolon Marks (up to 30)]."),
+                TooltipEntry.Ability("LMB — 6-Step Rift Scythe Combo", AstralViolet),
+                TooltipEntry.Text("Hits trigger upward rift strikes beneath enemies and stack [c/F2CC6C:Eidolon Marks (up to 30)]."),
 
-                TooltipEntry.Ability("RMB (Hold & Aim • 12s CD) — Two-Stage Vector Rift Dash & 30-Mark Portal Execution", CyanConstell),
-                TooltipEntry.Text("Press [c/F6F0FF:RMB] to anchor Dash 1 (up to [c/F2CC6C:500px]), drag cursor to aim Dash 2's telegraph, then release:\ncontact-immune dash to anchor -> second dash along telegraph. Hitting a [c/F2CC6C:30-Mark] foe grants [c/60E4FF:full invulnerability],\nunleashes [c/9456F8:8 surrounding portal scythes], and retreats to a safe spot [c/60E4FF:>=400px] away!"),
-                TooltipEntry.Bullet("[c/F2CC6C:Cooldown Uppercut (1x per RMB CD):] While Rift Dash is on cooldown, press [c/F6F0FF:RMB once] to unleash a wide rising\nuppercut with a slight upward hop that spawns [c/60E4FF:portal scythes] on hit!"),
+                TooltipEntry.Ability("RMB (Hold & Aim • 12s CD) — Vector Rift Dash", CyanConstell),
+                TooltipEntry.Text("Hold to aim a 2-stage contact-immune dash. Hitting a [c/F2CC6C:30-Mark] foe grants [c/60E4FF:full invulnerability], unleashes an 8-portal execution, and disengages.\nWhile on cooldown, tap [c/F6F0FF:RMB once] for a rising uppercut."),
 
                 TooltipEntry.Quote(
                     "«Measure the heavens, fold the distance, and let the stars reap from below.»"

@@ -245,11 +245,13 @@ public sealed class SiroccoFang : CustomMeleeWeapon
             DividerWidth: 475f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — Two-Handed Samoom Combo", SandAmber),
-                TooltipEntry.Text("4-strike curved greatsword combo ending in a vertical 360° slam.\nEach LMB hit reduces RMB charge cooldown by [c/2CE8D6:2 seconds]."),
+                TooltipEntry.Ability("Post-Desert Scourge • Melee", SandAmber),
 
-                TooltipEntry.Ability("RMB (3 Charges • 8s Recharge) — Sirocco Vault (+250% DMG)", OasisCyan),
-                TooltipEntry.Text("Swift backflip slash firing a sandstorm wave, lands into stance, then lunges 300px\ntoward your cursor with a rising uppercut (rebounds safely on hit)."),
+                TooltipEntry.Ability("LMB — Samoom Combo", SandAmber),
+                TooltipEntry.Text("4-step greatsword combo. Each hit reduces RMB charge cooldown by [c/2CE8D6:2s]."),
+
+                TooltipEntry.Ability("RMB (3 Charges • 8s) — Sirocco Vault", OasisCyan),
+                TooltipEntry.Text("Backflip wave into a cursor lunge uppercut for [c/FFF6D7:+250% damage] with safe rebound on hit."),
 
                 TooltipEntry.Quote(
                     "«Step back with the wind; return before the dust settles.»"

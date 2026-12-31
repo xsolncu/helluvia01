@@ -105,12 +105,13 @@ public sealed class SkyforgedRapier : CustomMeleeWeapon
             DividerWidth: 495f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — Blistering Fencing Flurry & Aerialite Marks", SkyCyan),
-                TooltipEntry.Text("Ultra-fast thrusting combo of varied heights and lengths. Each hit applies a [c/4CE2FF:Mark]\nincreasing this rapier's damage against that target by [c/FFD666:+1 flat damage per mark] (up to [c/F5FDFF:100])."),
-                TooltipEntry.Bullet("[c/FF90A0:Mark Reset:] All marks on a target vanish if that enemy hits you, or after [c/4CE2FF:2.5s] without striking it."),
+                TooltipEntry.Ability("Post-Evil Boss / Aerialite • Melee", SkyCyan),
 
-                TooltipEntry.Ability("RMB (2 Charges • 4s) — WASD Gale Dash-Lunge", WingGold),
-                TooltipEntry.Text("Executes a razor-sharp [c/FFD666:WASD] directional dash-lunge (~285px) with brief evasion,\npiercing foes for [c/F5FDFF:240% damage] and instantly stacking [c/4CE2FF:+5 Marks]."),
+                TooltipEntry.Ability("LMB — Fencing Flurry & Marks", SkyCyan),
+                TooltipEntry.Text("Rapid thrusts stacking [c/4CE2FF:Marks] ([c/FFD666:+1 flat damage/mark], up to [c/F5FDFF:100]).\nMarks reset if the target hits you or after [c/4CE2FF:2.5s] without hitting it."),
+
+                TooltipEntry.Ability("RMB (2 Charges • 4s) — Gale Dash-Lunge", WingGold),
+                TooltipEntry.Text("WASD directional dash-lunge with brief evasion for [c/F5FDFF:240% damage] and [c/4CE2FF:+5 Marks]."),
 
                 TooltipEntry.Quote(
                     "«Untouched, the needle becomes a tempest; one slip, and the wind forgets.»"

@@ -354,11 +354,13 @@ public sealed class MonolithFistGauntlets : CustomMeleeWeapon
             DividerWidth: 515f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — Escalating Granite Energy Punches (Up to 10 Stacks)", ElectricCyan),
-                TooltipEntry.Text("Alternates heavy left and right gauntlet punches, blasting a pressurized volumetric\n[c/2ECEFF:granite energy blade] forward (~322px base). Each hit stacks up to [c/E8FCFF:10x] (8s):\n[c/2ECEFF:+10% attack reach] and [c/E8B25C:+3% critical chance] per stack (up to [c/E8FCFF:+100% reach & +30% crit])."),
+                TooltipEntry.Ability("Pre-Wall of Flesh (Granite) • Melee", ElectricCyan),
 
-                TooltipEntry.Ability("RMB (Hold -> Release • 7s CD While Held) — Monolith Jet & Release Blast", RuneBronze),
-                TooltipEntry.Text("Hold [c/E8FCFF:RMB] to fly toward your cursor on a granite energy jet (up to [c/E8FCFF:2.15s]).\n[c/2ECEFF:Release RMB] at any moment to detonate a devastating forward blast (up to [c/2ECEFF:620% Crit]) and recoil safely back!"),
+                TooltipEntry.Ability("LMB — Escalating Granite Punches", ElectricCyan),
+                TooltipEntry.Text("Hits stack up to [c/E8FCFF:10×] (8s): [c/2ECEFF:+10% reach] and [c/E8B25C:+3% crit chance] per stack."),
+
+                TooltipEntry.Ability("RMB (Hold -> Release • 7s CD) — Monolith Jet & Blast", RuneBronze),
+                TooltipEntry.Text("Hold to fly toward your cursor (up to 2.15s); release for a heavy forward crit blast (up to [c/2ECEFF:620%]) and recoil back."),
 
                 TooltipEntry.Quote(
                     "«Every knuckle carries the weight of a falling obelisk—and the recoil to prove it.»"

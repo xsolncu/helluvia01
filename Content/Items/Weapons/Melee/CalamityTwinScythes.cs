@@ -1222,17 +1222,17 @@ public sealed class CalamityTwinScythes : CustomMeleeWeapon
             DividerWidth: 660f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Post-Supreme Calamitas Twin Brimstone Reaper Scythes — Melee • Tier 9 (5/5)", CrimsonRed),
+                TooltipEntry.Ability("Post-Supreme Calamitas • Melee", CrimsonRed),
 
-                TooltipEntry.Ability("LMB — High-Speed Dual 3D 360° Brimstone Crescents (2× Reach & Fast Dissolve)", CoreWhite),
-                TooltipEntry.Text("Simultaneously whips BOTH one-handed scythes in tilted 3D 360° crimson crescents with 2× reach,\nleaving rapidly dissolving burgundy-scarlet trails and stacking [c/FF5C26:Primordial Flame]!"),
+                TooltipEntry.Ability("LMB — Dual Brimstone Crescents", CoreWhite),
+                TooltipEntry.Text("Rapid wide dual-scythe slashes that stack [c/FF5C26:Primordial Flame]."),
 
-                TooltipEntry.Ability("RMB (Hold -> Release) or Global [Weapon Skill 1–5] Hotkeys (Full CD on Swap)", EmberScarlet),
-                TooltipEntry.Bullet("[c/F61A28:1. Crimson Shadow-Dash (4s • 45 MP):] Shadow-form rush scattering dissolving 3D shadow-smoke backward -> red CrossFlare & dual simultaneous cross-slashes!"),
-                TooltipEntry.Bullet("[c/FFE6D4:2. Abyssal Mist Shift (8s • 60 MP • Usable ANYTIME):] 0.3s condensing 3D mist warp to safety >=750px from boss + 0.2s invulnerability!"),
-                TooltipEntry.Bullet("[c/FF5C26:3. Severance Flurry (21s • 110 MP • HOLD up to 8s):] Dual BLACK+RED / RED+BLACK PixelSort flashes -> relentless diagonal slashes with 3D mist, cursor movement & auto-targeting!"),
-                TooltipEntry.Bullet("[c/F61A28:4. Phantom Fang Lunge (3× 20s • 2s gap • 55 MP):] Invuln shadow dash -> 0.3s vulnerable hover -> invuln lunge; taking damage right after warps safely >=200px away!"),
-                TooltipEntry.Bullet("[c/FF5C26:5. Shadow Twin Recall (9s • 70 MP):] Drops a shadow clone; recast unleashes a criss-cross cleave & bullet-weaves back to it in shadow form (vulnerable)!"),
+                TooltipEntry.Ability("Skills — RMB Hold or [Weapon Skill 1–5]", EmberScarlet),
+                TooltipEntry.Bullet("[c/F61A28:1. Crimson Shadow-Dash (4s • 45 MP):] High-speed dash ending in a dual cross-slash."),
+                TooltipEntry.Bullet("[c/FFE6D4:2. Abyssal Mist Shift (8s • 60 MP • Anytime):] Emergency safe warp away from the boss with brief invulnerability."),
+                TooltipEntry.Bullet("[c/FF5C26:3. Severance Flurry (21s • 110 MP • Hold 8s):] Relentless auto-targeting slash barrage with cursor-guided movement."),
+                TooltipEntry.Bullet("[c/F61A28:4. Phantom Fang Lunge (3× 20s • 55 MP):] Invulnerable dash-lunge; taking damage right after warps you to safety."),
+                TooltipEntry.Bullet("[c/FF5C26:5. Shadow Twin Recall (9s • 70 MP):] Drops a clone; recast to cleave and weave back to it."),
 
                 TooltipEntry.Quote(
                     "«Two crescent shadows carved from the witch's last ember.»"

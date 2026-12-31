@@ -25,14 +25,14 @@ public struct OmenRuneParticle
 
 public sealed class SacredOmenCrownLayer : PlayerDrawLayer
 {
-    private const string CrownTexturePath = "helluvia01/Content/Items/Accessories/SacredOmenCrown";
+    private const string CrownTexturePath = "helluvia01/Content/Assets/Items/Accessories/SacredOmenCrown";
     private static Asset<Texture2D>? _crownTexture;
 
     // --- Удобные параметры настройки венца и вспышки креста ---
-    private const float CrownSpriteWidthPx = 36f;   // Ширина венца над головой
+    private const float CrownSpriteWidthPx = 36f; // Ширина венца над головой
     private const float CrownVerticalOffset = -20f; // Высота венца над макушкой
-    private const float CrossCenterOffsetY = 3f;    // Смещение креста в центр кольца венца
-    private const float CrossMaxLengthPx = 64f;     // Максимальный размах лучей креста на пике вспышки
+    private const float CrossCenterOffsetY = 3f; // Смещение креста в центр кольца венца
+    private const float CrossMaxLengthPx = 64f; // Максимальный размах лучей креста на пике вспышки
 
     public override Position GetDefaultPosition() => new AfterParent(PlayerDrawLayers.Head);
 
@@ -225,8 +225,8 @@ public sealed class SacredOmenRuneLayer : PlayerDrawLayer
             return false;
 
         return drawInfo.drawPlayer.TryGetModPlayer(out ChallengePlayer cp)
-               && cp.ActiveProfile != null
-               && cp.ActiveRunes.Count > 0;
+            && cp.ActiveProfile != null
+            && cp.ActiveRunes.Count > 0;
     }
 
     protected override void Draw(ref PlayerDrawSet drawInfo)
@@ -419,21 +419,21 @@ public sealed class SacredOmenRuneLayer : PlayerDrawLayer
                         if (aByte > data[idx].A)
                             data[idx] = new Color((byte)255, (byte)255, (byte)255, aByte);
                     }
-
                 }
             }
         }
     }
 }
+
 public sealed class SacredOmenWingsLayer : PlayerDrawLayer
 {
-    private const string WingTexturePath = "helluvia01/Content/Items/Accessories/SacredOmenWing";
+    private const string WingTexturePath = "helluvia01/Content/Assets/Items/Accessories/SacredOmenWing";
     private static Asset<Texture2D>? _wingTexture;
 
     // --- Удобные параметры настройки крыльев ---
-    private const float WingSpriteHeightPx = 35f;     // Размер (высота) крыльев в пикселях
+    private const float WingSpriteHeightPx = 35f; // Размер (высота) крыльев в пикселях
     private const float WingDistanceFromPlayer = 31f; // Расстояние от центра персонажа по горизонтали
-    private const float WingVerticalOffset = -22f;     // Смещение по высоте (- вверх, + вниз)
+    private const float WingVerticalOffset = -22f; // Смещение по высоте (- вверх, + вниз)
 
     public override Position GetDefaultPosition() => new BeforeParent(PlayerDrawLayers.BackAcc);
 
@@ -554,11 +554,12 @@ public sealed class SacredOmenWingsLayer : PlayerDrawLayer
         }
     }
 }
+
 public sealed class SacredOmenEyeTrailLayer : PlayerDrawLayer
 {
     // --- Настройки звёздочки и красного шлейфа ---
     private const float TrailMaxWidthPx = 6.0f; // Ширина красной ленты у самого глаза
-    private const float StarSpanPx = 27f;       // Размах лучей звёздочки (почти на весь глаз)
+    private const float StarSpanPx = 27f; // Размах лучей звёздочки (почти на весь глаз)
 
     public override Position GetDefaultPosition() => new AfterParent(PlayerDrawLayers.Head);
 

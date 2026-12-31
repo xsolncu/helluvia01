@@ -1018,18 +1018,17 @@ public sealed class CeaselessMaw : CustomMeleeWeapon
             DividerWidth: 600f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Post-Ceaseless Void Singularity Kusarigama — Occult • Tier 8", UltraViolet),
+                TooltipEntry.Ability("Post-Ceaseless Void • Occult", UltraViolet),
 
-                TooltipEntry.Ability("LMB — 5-Step Void Execution Combo (Boss / Highest-HP Priority)", HotMagenta),
-                TooltipEntry.Text("Seamless pure-rotation circular scythe dance: 255° orbital down-cut -> 285° reverse arc ->\n360° twin-orbit Criss-Cross (2 hits) -> 420° celestial wheel -> [c/F8E6FF:540° Event Horizon Reap] (Crit)!"),
+                TooltipEntry.Ability("LMB & Dash — 5-Step Void Combo", HotMagenta),
+                TooltipEntry.Text("5-step orbital scythe combo prioritizing bosses. Any player dash travels [c/F8E6FF:+15% farther] and triggers an automatic scythe cleave."),
 
-                TooltipEntry.Ability("RMB — 5 Combo-Branch Techniques (Independent Cooldowns!)", EventWhite),
-                TooltipEntry.Bullet("[c/FF52EC:Hit 1 (10s CD):] Launches an absolute-homing Black Hole; press [c/F8E6FF:RMB again] on impact (before next LMB) for a 0.7s invulnerable teleport-explosion, half-screen 360° spin & safe warp."),
-                TooltipEntry.Bullet("[c/FF52EC:Hit 2 (15s CD):] Vertical 30%-screen lunge cleave erupting nebula fog & constellations, orbiting [c/F8E6FF:2 Black Holes] per hit target (LMB dash -> blade burst -> safe >=400px return!). Perfect <=30px graze triggers Z-Parabola!"),
-                TooltipEntry.Bullet("[c/FF52EC:Hit 3 (40s CD):] Horizontal -> Vertical slashes around the boss twice (contact immune & 50% proj DR) -> invulnerable teleport into boss for a [c/F8E6FF:50%-screen 3D Kill Aura & UNIVERSE COLLAPSE] -> safe >=500px warp!"),
-                TooltipEntry.Bullet("[c/FF52EC:Hit 4 (30s CD):] Summons 4 non-lagging Arena Black Holes; press [c/F8E6FF:LMB at a hole] to gravity-dash into it & cleave toward the boss!"),
-                TooltipEntry.Bullet("[c/FF52EC:Hit 5 (60s CD):] Grants a [c/F8E6FF:15s Void Evasion Aura]—when hit by a projectile, teleports to safety (0.2s invuln) & unleashes a devastating spatial counter on the boss!"),
-                TooltipEntry.Bullet("[c/94E8FF:Void Dash Synergy:] Any player dash travels [c/F8E6FF:+15% farther], erupts a nebula plume behind you & triggers an automatic [c/FF52EC:vertical scythe cleave]!"),
+                TooltipEntry.Ability("RMB — 5 Combo-Branch Skills (Independent Cooldowns)", EventWhite),
+                TooltipEntry.Bullet("[c/FF52EC:Hit 1 (10s CD):] Homing Black Hole; recast [c/F8E6FF:RMB] on hit for an invulnerable warp-explosion and disengage."),
+                TooltipEntry.Bullet("[c/FF52EC:Hit 2 (15s CD):] Lunge spawning orbiting Black Holes; [c/F8E6FF:LMB] dashes into them and disengages. Close grazes empower the strike."),
+                TooltipEntry.Bullet("[c/FF52EC:Hit 3 (40s CD):] Contact-immune (50% proj DR) boss blitz ending in an invulnerable arena collapse and safe warp."),
+                TooltipEntry.Bullet("[c/FF52EC:Hit 4 (30s CD):] Places 4 Arena Black Holes; click [c/F8E6FF:LMB] on one to dash through and cleave toward the boss."),
+                TooltipEntry.Bullet("[c/FF52EC:Hit 5 (60s CD):] [c/F8E6FF:15s Void Aura] — on projectile hit, warps safely with brief invulnerability and counters the boss."),
 
                 TooltipEntry.Quote(
                     "«Tear open the event horizon—every swing bends space until the void finishes the cut.»"

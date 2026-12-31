@@ -207,11 +207,13 @@ public sealed class StormtalonGlaive : CustomMeleeWeapon
             ShowTitleLightning: true,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — 4-Hit Stormtalon Combo", ElectricCyan),
-                TooltipEntry.Text("3 sweeping voltaic polearm strikes followed by raising the glaive in a 2.5D overhead spin\nthat arcs high-voltage lightning into every enemy within 500px."),
+                TooltipEntry.Ability("Pre-Boss / Post-Grand Thunder Bird • Melee", ElectricCyan),
 
-                TooltipEntry.Ability("RMB — 4-Step Tempest Waltz & Skybolt Uppercut", StormAmber),
-                TooltipEntry.Text("Executes rapid Horizontal -> Vertical -> Horizontal -> Vertical 360° revolutions with\nagile flight lift toward your cursor, finishing with a soaring uppercut and sky lightning."),
+                TooltipEntry.Ability("LMB — Stormtalon Combo", ElectricCyan),
+                TooltipEntry.Text("4-hit glaive combo ending in an overhead spin that chains lightning to nearby enemies."),
+
+                TooltipEntry.Ability("RMB — Tempest Waltz", StormAmber),
+                TooltipEntry.Text("4-step airborne 360° spin rush toward cursor ending in a lightning uppercut."),
 
                 TooltipEntry.Quote(
                     "«Four turns to wind the storm; one upward thrust to split the sky.»"

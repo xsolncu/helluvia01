@@ -611,17 +611,14 @@ public sealed class ProfanedSanctumAegis : CustomMeleeWeapon
             DividerWidth: 580f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Profaned Paladin Sword & Bulwark — +30 Defense While Held • Primordial Flame", AmberFlame),
+                TooltipEntry.Ability("Post-Profaned Guardians • Melee (+30 Defense While Held)", AmberFlame),
 
-                TooltipEntry.Ability("LMB — 6-Step Sacred Sword Combo & 4th-Hit Wide Shield Bash", SanctumGold),
-                TooltipEntry.Text("Cycles 6 holy-fire strikes (slashes, radiant thrust, [c/FFF8D6:4th-hit 485px directional Shield Bash], cross-cleave & 360° finale).\nInflicts [c/F68618:Primordial Flame] on every hit."),
+                TooltipEntry.Ability("LMB — Sacred Sword & Shield Combo", SanctumGold),
+                TooltipEntry.Text("6-step combo with a 4th-hit Shield Bash. Inflicts [c/F68618:Primordial Flame] on every hit."),
 
-                TooltipEntry.Ability("RMB (Hold) — Aegis Bulwark Guard & 0.25s Counter-Strike", HolyCore),
-                TooltipEntry.Text("Projects a curved holy ward: reduces projectile damage by [c/FFCA40:70%->40%] and contact damage by [c/FFF8D6:80%->50%] (reduced stamina cost!).\nPress [c/FFF8D6:LMB within 0.25s] of blocking a hit to unleash a massive [c/FFCA40:680px Sanctum Counter-Strike] (Crit + 25% stamina refund)!"),
-
-                TooltipEntry.Ability("SMART GUARD STAMINA (Scales with Defense, DR & Max HP • Held-Only Regen)", AmberFlame),
-                TooltipEntry.Bullet("Blocking spends stamina equal to post-armor/DR [c/FFF8D6:% Max HP] (1.0×->1.75× projectiles; [c/FFCA40:0.55×] reduced rate on contact)."),
-                TooltipEntry.Bullet("Regenerates ONLY while held after a [c/FFCA40:3.0s delay] (slower while moving); swapping in combat imposes a [c/FF6034:6s–12s pause] scaling with missing stamina!"),
+                TooltipEntry.Ability("RMB (Hold) — Aegis Bulwark & Counter-Strike", HolyCore),
+                TooltipEntry.Text("Reduces projectile damage by [c/FFCA40:70%->40%] and contact damage by [c/FFF8D6:80%->50%] using Guard Stamina.\nPress [c/FFF8D6:LMB right after blocking] for a heavy Crit counter (+25% stamina refund)."),
+                TooltipEntry.Bullet("Stamina regenerates only while held (3s delay; swapping in combat adds a 6s–12s pause)."),
 
                 TooltipEntry.Quote(
                     "«Stand unmoved in the profaned fire, and the shield itself becomes a fortress.»"

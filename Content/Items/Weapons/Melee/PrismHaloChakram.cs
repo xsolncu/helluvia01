@@ -1772,21 +1772,21 @@ public sealed class PrismHaloChakram : CustomMeleeWeapon
             DividerWidth: 640f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Post-Exo Mechs Draedon Tactical Radar War-Ring — Melee • Tier 9 (2/5)", SciGreen),
+                TooltipEntry.Ability("Post-Exo Mechs • Melee", SciGreen),
 
-                TooltipEntry.Ability("LMB — Radar Sweep Combo / Binary Hyper-Ricochet Chakram (At 3/3 Deployed!)", PrismWhite),
-                TooltipEntry.Text("Normal (<3 Prisms): Compact orbiting chakram cuts crisp Tactical Radar Sweeps!\n[c/FFD640:All 3 Prisms Deployed:] LMB fires through 2 collimator rings with a green [c/20FF88:010101101 binary trail]—\n   ricocheting across deployed prisms & homing [c/EAFFFA:ONLY onto targets inside the Holographic Prism Zone]!"),
+                TooltipEntry.Ability("LMB — Radar Sweep / Prism Hyper-Ricochet", PrismWhite),
+                TooltipEntry.Text("Close sweeps normally; with [c/FFD640:3 Prisms deployed], fires ricocheting chakrams homing inside the Prism Zone."),
 
-                TooltipEntry.Ability("Passives — Sat-Link Orbital Strike (>8s) & XS-03m Mini-Apollo Drone (30s CD on Equip)", SciGreen),
-                TooltipEntry.Bullet("[c/24FF70:Sat-Link Orbital Strike:] After [c/CEFF4C:> 8.0s] of use, trapping an enemy inside the [c/FF3E56:3-Prism Red Zone] unleashes 3 escalating vertical orbital laser strikes!"),
-                TooltipEntry.Bullet("[c/34FFB2:XS-03 Apollo Drone (30s CD from equipping):] Dropping below [c/CEFF4C:50% HP] opens a 500px portal deploying Apollo to track you with a 2.5D/3D bio-scan (heals up to [c/24FF70:220 HP / 10s]) before departing via portal!"),
+                TooltipEntry.Ability("Passives — Sat-Link Strike & Apollo Drone", SciGreen),
+                TooltipEntry.Bullet("[c/24FF70:Sat-Link (>8s held):] Trapping an enemy inside the 3-Prism zone triggers orbital laser strikes."),
+                TooltipEntry.Bullet("[c/34FFB2:Apollo Drone (30s CD on equip):] Below [c/CEFF4C:50% HP], deploys a healing drone (up to [c/24FF70:220 HP / 10s])."),
 
-                TooltipEntry.Ability("RMB (Hold -> Release) or Global [Weapon Skill 1–5] Hotkeys", ExoCyan),
-                TooltipEntry.Bullet("[c/18E8FF:1. Prism Chakram (3× 15s CD • 8s Life • <=1000px • Warp 2s CD):] Locks chakram at cursor (reposition oldest adds +1.35s!).\n   Recast on a chakram to [c/FFD640:consume & destroy it], blinking with 0.25s invulnerability into a turning cleave (2s Warp CD)!\n   [c/20FF88:Dash onto a chakram:] consumes it & rockets it straight into the nearest foe!"),
-                TooltipEntry.Bullet("[c/20FF88:2. Exo-Recall — XS Twins (28s • 100 MP):] Summons [c/24FF70:XS-03 Apollo] & [c/FF9838:XS-01 Artemis] for [c/CEFF4C:9.6s] to orbit the boss face-on and fire paired lasers every 1.5s!"),
-                TooltipEntry.Bullet("[c/EAFFFA:3. Holo-Levitation Laser (20s • 110 MP):] 0.6s charge into a +40% wider volumetric distortion laser (+30% WASD flight speed).\n   Shooting through deployed chakrams [c/FFD640:automatically redirects the laser] onto the nearest target!"),
-                TooltipEntry.Bullet("[c/FFD640:4. Prism Array (18s • 150 MP):] Hold to unleash escalating waves of homing chakrams from lagging green holo-portals!\n   Holding [c/FFD640:> 3.5s] arms [c/EAFFFA:Emergency Tech-Warp]: taking damage warps safely >=700px away from the Boss!"),
-                TooltipEntry.Bullet("[c/24FF70:5. Holo-Anchor (25s CD • 90 MP):] Deploys an 8s recall hologram. Recast, wait 8s, or suffer [c/FFD640:lethal damage] (auto-triggers, NO heal) to warp back safely\n   (dodges projectiles within 60px!) with [c/EAFFFA:0.2s invulnerability]!"),
+                TooltipEntry.Ability("Skills — RMB Hold or [Weapon Skill 1–5]", ExoCyan),
+                TooltipEntry.Bullet("[c/18E8FF:1. Prism Chakram (3× 15s CD • 8s):] Places a prism; recast on it for an invulnerable blink-cleave (2s CD). Dashing into a prism launches it at enemies."),
+                TooltipEntry.Bullet("[c/20FF88:2. XS Twins (28s • 100 MP):] Summons Apollo & Artemis for 9.6s to fire paired lasers."),
+                TooltipEntry.Bullet("[c/EAFFFA:3. Holo-Laser (20s • 110 MP):] Beam with +30% WASD flight; firing through prisms redirects onto enemies."),
+                TooltipEntry.Bullet("[c/FFD640:4. Prism Array (18s • 150 MP • Hold):] Homing chakram waves. Holding >3.5s arms an auto-warp on next hit taken."),
+                TooltipEntry.Bullet("[c/24FF70:5. Holo-Anchor (25s • 90 MP):] 8s recall point; recast, wait, or take lethal damage (no heal) to warp back invulnerably."),
 
                 TooltipEntry.Quote(
                     "«Lock the perimeter, compile the trajectory—zero wasted photons.»"

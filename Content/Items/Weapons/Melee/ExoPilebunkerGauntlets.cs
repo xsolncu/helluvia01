@@ -1138,16 +1138,16 @@ public sealed class ExoPilebunkerGauntlets : CustomMeleeWeapon
             DividerWidth: 650f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Post-Exo Mechs Draedon High-Tech Exo-Engineer Gauntlets — Melee • Tier 9 (4/5)", ExoMint),
+                TooltipEntry.Ability("Post-Exo Mechs • Melee", ExoMint),
 
-                TooltipEntry.Ability("LMB & Dash — 5-Step Exo-Engineer Combo, Kinetic Funnel Blast & Dash Punch", ExoCore),
-                TooltipEntry.Text("Left Hook -> Right Hook -> Left Kinetic Surge -> Right Kinetic Surge -> [c/FFC638:0.3s Overcharge] -> Cataclysmic Uppercut!\nForward strikes & [c/24E8FF:any Dash] gather energy from behind into a focal blast, shooting [c/1CFFB2:double shockwaves] through you\nand redirecting the surge forward as a concentrated plasma stream!"),
+                TooltipEntry.Ability("LMB & Dash — 5-Step Exo Combo & Kinetic Surge", ExoCore),
+                TooltipEntry.Text("5-step combo ending in a charged uppercut. Forward strikes and [c/24E8FF:any Dash] fire concentrated plasma surges."),
 
-                TooltipEntry.Ability("RMB (Hold -> Release) or Global [Weapon Skill 1–4] Hotkeys", ExoCyan),
-                TooltipEntry.Bullet("[c/1CFFB2:1. Hydraulic Weave Rush (5s • 45 MP):] Bullet-weaving rush punch. On hit: [c/FFC638:0.5s invulnerable recoil & dive] -> automatic [c/EAFFFA:500% Uppercut] -> safe warp!"),
-                TooltipEntry.Bullet("[c/24E8FF:2. Parabolic Apex Dive (6s • 55 MP):] Leaps along a steep parabola, hovering 1.0s for [c/FFC638:LMB] plunge. Following up with an [c/EAFFFA:Uppercut] within 0.7s immediately warps you to safety!"),
-                TooltipEntry.Bullet("[c/FFC638:3. Skybreaker Warp-Uppercut (18s • 110 MP):] 0.3s charge -> launches upward -> warps [c/EAFFFA:UNDER the boss] -> 0.2s ascent -> cataclysmic uppercut erupting energy upward, then bullet-weaves safely >=700px away!"),
-                TooltipEntry.Bullet("[c/EAFFFA:4. Twin Kinetic Lasers (40s • 140 MP):] Throws Gauntlet #1 then #2; 0.7s later both fire [c/1CFFB2:2 cursor-tracking superlasers] for 5.0s (+50% movement & +25% MS; disables attacks)!"),
+                TooltipEntry.Ability("Skills — RMB Hold or [Weapon Skill 1–4]", ExoCyan),
+                TooltipEntry.Bullet("[c/1CFFB2:1. Hydraulic Weave Rush (5s • 45 MP):] Projectile-weaving punch. On hit: invulnerable dive, [c/EAFFFA:500% Uppercut], and safe warp."),
+                TooltipEntry.Bullet("[c/24E8FF:2. Parabolic Apex Dive (6s • 55 MP):] High leap hovering 1s for [c/FFC638:LMB] plunge. Following up with an Uppercut within 0.7s warps to safety."),
+                TooltipEntry.Bullet("[c/FFC638:3. Skybreaker Uppercut (18s • 110 MP):] Warps beneath the boss for a heavy uppercut, then weaves to safety."),
+                TooltipEntry.Bullet("[c/EAFFFA:4. Twin Kinetic Lasers (40s • 140 MP):] Deploys both gauntlets to fire [c/1CFFB2:2 tracking superlasers] for 5s (+25% MS; disables other attacks)."),
 
                 TooltipEntry.Quote(
                     "«Impact velocity exceeds structural tolerance. Reinforce the user.»"

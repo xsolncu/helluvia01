@@ -126,13 +126,13 @@ public sealed class AcheronSpire : CustomMeleeWeapon, ICorruptionGatedItem
             DividerWidth: 495f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Abyssal Ritual Longspear — Occult • Tier 2 Corruption (Heretic)", EmberScarlet),
+                TooltipEntry.Ability("Post-Skeletron • Occult • Tier 2 Corruption", EmberScarlet),
 
-                TooltipEntry.Ability("LMB — 4-Step Full-Arena Abyssal Spear Combo (~520px Reach)", BloodCrimson),
-                TooltipEntry.Text("Horizontal 360° sweep -> lightning-fast vertical 360° -> heavy '<' chevron lunge\nthat splits damaging V-shaped shadow waves to both flanks -> twin rapid diagonal X-cross slashes."),
+                TooltipEntry.Ability("LMB — Abyssal Spear Combo", BloodCrimson),
+                TooltipEntry.Text("Long-reach 4-step combo with flanking shockwaves."),
 
-                TooltipEntry.Ability("RMB (Hold up to 12s • Up to 42s CD) — Omnidirectional 3D Maelstrom", PaleRose),
-                TooltipEntry.Text("Spins the spear across all axes, manifesting crimson-black [c/FF526C:3D kill-aura swings]\nthat expand to [c/FFE0E8:full-screen radius at 4s] (max hold 12s; 42s CD at full duration)."),
+                TooltipEntry.Ability("RMB (Hold up to 12s • Up to 42s CD) — Expanding Maelstrom", PaleRose),
+                TooltipEntry.Text("Continuously strikes around you, expanding to [c/FFE0E8:full-screen reach at 4s]. Cooldown scales with hold time."),
 
                 TooltipEntry.Quote(
                     "«Reach across the room, and the shadow between your hands becomes a blade.»"

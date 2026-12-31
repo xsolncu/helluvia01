@@ -202,17 +202,13 @@ public sealed class GlacialSorrow : CustomMeleeWeapon
             DividerWidth: 500f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Post-Cryogen Frost Assassin Dagger — Dagger (+20% Pen • +50% Backstab • +25% Crit)", IceBlue),
+                TooltipEntry.Ability("Post-Cryogen • Dagger (+20% Pen • +50% Backstab • +25% Crit)", IceBlue),
 
-                TooltipEntry.Ability("LMB — Multi-Plane Frost Flurry & Sculpted Cryo Blade", FrostCyan),
-                TooltipEntry.Text("Slashes rapidly across varied 3D planes farther than the blade appears. Every strike\nextends a jagged [c/94F2FF:crystalline glacial blade] up to [c/F4FDFF:+100px] (+10px per strike)."),
+                TooltipEntry.Ability("LMB — Extending Cryo Flurry", FrostCyan),
+                TooltipEntry.Text("Rapid strikes that extend blade reach with each consecutive swing."),
 
-                TooltipEntry.Ability("RMB (4-Stage Combo • 5s CD after 4th) — Cryo Acrobatic Assault", GlacialWhite),
-                TooltipEntry.Text("During all RMB stages, you are [c/94F2FF:immune to contact damage] and take [c/56E0FF:35% less projectile damage].\nAll thrown icicles lightly home toward nearby enemies."),
-                TooltipEntry.Bullet("[c/56E0FF:1st RMB:] Surges swiftly straight toward your cursor, raining homing icicles along the path."),
-                TooltipEntry.Bullet("[c/94F2FF:2nd RMB:] Phase-dashes invulnerably through enemies and projectiles to your cursor, firing a fan of icicles."),
-                TooltipEntry.Bullet("[c/B8F6FF:3rd RMB:] Chains 3 rapid backflips, hurling fans of icicles toward your cursor on each flip."),
-                TooltipEntry.Bullet("[c/F4FDFF:4th RMB:] Blinks toward your cursor, carving a freezing rift along the trail that fires icicles up and down."),
+                TooltipEntry.Ability("RMB (4-Stage Combo • 5s CD) — Cryo Acrobatic Assault", GlacialWhite),
+                TooltipEntry.Text("Grants [c/94F2FF:contact immunity] and [c/56E0FF:35% projectile DR] while firing homing icicles across 4 stages:\n1. Surge -> 2. Invulnerable phase-dash -> 3. Triple backflip volley -> 4. Freezing rift blink."),
 
                 TooltipEntry.Quote(
                     "«Each swing freezes the air a little farther—until the dagger reaches like a spear.»"

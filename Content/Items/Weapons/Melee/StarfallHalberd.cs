@@ -323,12 +323,13 @@ public sealed class StarfallHalberd : CustomMeleeWeapon
             DividerWidth: 495f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — Twin-Bladed Astral Revolution", StarCyan),
-                TooltipEntry.Text("Spins the double-ended halberd across alternating 3D planes with [c/40D4FF:two simultaneous trails],\nstriking far beyond the weapon's physical blades (~285px base radius)."),
+                TooltipEntry.Ability("Pre-Wall of Flesh / Post-Star Scouter • Melee", StarCyan),
 
-                TooltipEntry.Ability("RMB (40s CD • 10s Buff) — Screen-Wide Starfall Dash", StarGold),
-                TooltipEntry.Text("Dashes nearly across the entire screen (~920px) through all enemies, carving omnidirectional\nslashes while taking [c/FFEEA8:70% less damage] from every hostile projectile brushed along the way."),
-                TooltipEntry.Bullet("[c/40D4FF:Per Projectile Brushed (No Cap • 10s):] [c/FFEEA8:+10% damage], [c/40D4FF:+20% attack radius],\n[c/A854FF:+5% attack speed], [c/FFFFFF:+15% movement speed], and [c/FFEEA8:+12 defense]."),
+                TooltipEntry.Ability("LMB — Astral Revolution", StarCyan),
+                TooltipEntry.Text("Wide double-ended spinning halberd combo."),
+
+                TooltipEntry.Ability("RMB (40s CD • 10s Buff) — Starfall Dash", StarGold),
+                TooltipEntry.Text("Screen-wide dash taking [c/FFEEA8:70% less projectile damage]. Each projectile grazed grants uncapped 10s stacks:\n[c/FFEEA8:+10% Dmg], [c/40D4FF:+20% Reach], [c/A854FF:+5% AS], [c/FFFFFF:+15% MS], and [c/FFEEA8:+12 Defense]."),
 
                 TooltipEntry.Quote(
                     "«Dive straight into the bullet storm—the stars grow brighter for every bolt you steal.»"

@@ -947,15 +947,17 @@ public sealed class PlaguevectorStinger : CustomMeleeWeapon
             DividerWidth: 550f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("LMB — Bio-Plasma Lunge Cones (+5 TOXYN • Tuned to 100 Max Stacks)", PlagueGreen),
-                TooltipEntry.Text("Thrusts forward projecting a long-range cyber-toxic energy cone far past the blade,\napplying [c/76FF32:5 TOXYN] stacks (5s duration at 4/s -> exact [c/EEFFD0:100 steady-state stacks])."),
+                TooltipEntry.Ability("Post-Plaguebringer Goliath • Dagger", PlagueGreen),
 
-                TooltipEntry.Ability("RMB (or LMB on Scanned Foe) — 150px Slalom Backstab -> >=400px Safe Extraction", TechCyan),
-                TooltipEntry.Text("Press [c/EEFFD0:RMB] near any projectile (targets its shooter / highest HP) or click [c/76FF32:LMB on a 600px Bio-Scan]\nto slalom around projectiles to [c/EEFFD0:150px], teleport behind for a crushing [c/76FF32:Backstab Cone (+25 TOXYN)], and extract [c/4AF8B8:>=400px]!"),
+                TooltipEntry.Ability("LMB — Bio-Plasma Thrusts", PlagueGreen),
+                TooltipEntry.Text("Long-reach thrusts applying [c/76FF32:5 TOXYN] stacks per hit (up to 100 stacks)."),
 
-                TooltipEntry.Ability("PASSIVE — Goliath Airstrike (15s CD • 4 Missiles) & 3-Jump Lethal Phase Evade (60s CD)", HazardYellow),
-                TooltipEntry.Bullet("[c/EBE040:Goliath Airstrike (15s CD):] Plaguebringer Goliath sweeps overhead firing [c/76FF32:4 homing toxic missiles] ([c/EEFFD0:10 TOXYN] each)."),
-                TooltipEntry.Bullet("[c/EBE040:Lethal Phase Evade (60s CD):] On fatal damage, restores [c/76FF32:+100 HP] and chains [c/4AF8B8:3 phased scan-teleports] into safe cover with elevated i-frames!"),
+                TooltipEntry.Ability("RMB (or LMB on Scanned Foe) — Slalom Backstab", TechCyan),
+                TooltipEntry.Text("Weaves past projectiles to backstab the target ([c/76FF32:+25 TOXYN]) and extract to safety."),
+
+                TooltipEntry.Ability("Passives — Goliath Airstrike & Lethal Phase Evade", HazardYellow),
+                TooltipEntry.Bullet("[c/EBE040:Airstrike (15s CD):] Fires 4 homing toxic missiles ([c/EEFFD0:10 TOXYN] each)."),
+                TooltipEntry.Bullet("[c/EBE040:Lethal Evade (60s CD):] Prevents fatal damage, restores [c/76FF32:+100 HP], and phase-blinks to safety."),
 
                 TooltipEntry.Quote(
                     "«BIO-PROTOCOL 09: Intercept trajectory. Inject payload. Zero residual trace.»"

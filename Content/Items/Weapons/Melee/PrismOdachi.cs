@@ -397,14 +397,16 @@ public sealed class PrismOdachi : CustomMeleeWeapon
             DividerWidth: 505f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Awakening (10 Hits • 12s Duration)", PrismWhite),
-                TooltipEntry.Text("Every 10 hits trigger [c/FFFFFF:Prism Awakening]: [c/66E8FF:+25% move speed], [c/FF76E0:+10% attack speed], and [c/FFEEA8:+10% damage]."),
+                TooltipEntry.Ability("Post-Queen Slime / Early Hardmode • Melee", PrismWhite),
 
-                TooltipEntry.Ability("LMB — Prismatic Odachi Slashes & Razor Crescents", PrismCyan),
-                TooltipEntry.Text("Sweeps graceful rainbow trails, firing razor-tapered [c/66E8FF:Prismatic Crescents].\n[c/FF76E0:Awakened:] Crescents accelerate and at [c/FFFFFF:60% range] ricochet off prismatic space at [c/FFEEA8:2x speed] into the nearest enemy."),
+                TooltipEntry.Ability("Passive — Prism Awakening (10 Hits • 12s)", PrismWhite),
+                TooltipEntry.Text("Every 10 hits grant [c/66E8FF:+25% move speed], [c/FF76E0:+10% attack speed], and [c/FFEEA8:+10% damage]."),
 
-                TooltipEntry.Ability("RMB (3 Charges • 3s Delay • 12s CD) — Prismatic Space-Slicing Dash", PrismRose),
-                TooltipEntry.Text("Extends the odachi forward and dashes toward your cursor for [c/FFFFFF:300% damage], carving a prismatic rift.\n[c/FF76E0:Awakened:] Faster & brighter, [c/66E8FF:ignores contact damage], [c/FFEEA8:-55% projectile damage], [c/FFFFFF:0s delay], [c/66E8FF:5s recharge], [c/FFEEA8:+50% dash damage]."),
+                TooltipEntry.Ability("LMB — Prismatic Crescents", PrismCyan),
+                TooltipEntry.Text("Fires piercing crescents. [c/FF76E0:Awakened:] Crescents ricochet at 2× speed into the nearest enemy."),
+
+                TooltipEntry.Ability("RMB (3 Charges • 12s CD) — Space-Slicing Dash", PrismRose),
+                TooltipEntry.Text("Dashes toward cursor for [c/FFFFFF:300% damage]. [c/FF76E0:Awakened:] Contact immunity, [c/FFEEA8:55% proj DR], 5s recharge, and [c/FFEEA8:+50% dash damage]."),
 
                 TooltipEntry.Quote(
                     "«Refract the light ten times, and even empty air becomes a mirror to strike from.»"

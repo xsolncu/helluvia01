@@ -861,16 +861,16 @@ public sealed class PoltergeistSeverance : CustomMeleeWeapon
             DividerWidth: 620f,
             Entries: new TooltipEntry[]
             {
-                TooltipEntry.Ability("Post-Polterghast Double-Ended Spectral Glaive — Melee • Tier 8", SpectralCyan),
+                TooltipEntry.Ability("Post-Polterghast • Melee", SpectralCyan),
 
-                TooltipEntry.Ability("LMB — Seamless 4-Step Double-Ended Glaive Dance & Dual Phases", GhostWhite),
-                TooltipEntry.Text("Flowing twin-blade spins: 270° orbital sweep -> 300° reverse flourish -> 360° dual-plane Figure-8 (2 hits) ->\n[c/F2FCFF:540° Soul-Sever] (Crit + rips 3 homing Lost Souls & +20 MP). Builds [c/24F0FF:Soul Charges (0–10)]!"),
+                TooltipEntry.Ability("LMB — 4-Step Glaive Combo & Soul Charges", GhostWhite),
+                TooltipEntry.Text("Combo finisher rips 3 homing Lost Souls and restores [c/F2FCFF:+20 Mana]. Builds [c/24F0FF:Soul Charges (0–10)]."),
 
-                TooltipEntry.Ability("RMB (Hold -> Release) or Global [Weapon Skill 1–4] Hotkeys", BloodCrimson),
-                TooltipEntry.Bullet("[c/24F0FF:1. Phantom Twin (11s • 110 MP):] Anchors a 5s ghost at cursor (drifts <=50px) targeting boss/nearest foe for 50% dmg, -40% reach & full procs! Recast 1× to move (no timer reset), then detonate (+35 HP)!"),
-                TooltipEntry.Bullet("[c/60E2F5:2. Spectral Chain-Reap (12s • 120 MP):] Invulnerable 600px Arc-Weave spin-dash that chains all foes in path & unleashes 4 Lost Souls!"),
-                TooltipEntry.Bullet("[c/FF2A56:3. Phase Shift (7s • 80 MP):] Shifts Ectoplasm <-> Pure Red Bloodrage (+15% dmg, -15% DR, -10% reach, +50% speed, +30% control snap) with a 420px nova that clears projectiles!"),
-                TooltipEntry.Bullet("[c/FF6C8A:4. Wraith Cyclone (20s • 180 MP):] Invulnerable Arc-Weave to boss -> 1.15s 540px dual-color cyclone + Soul Storm -> safe warp >=550px (+0.25s i-frames)!"),
+                TooltipEntry.Ability("Skills — RMB Hold or [Weapon Skill 1–4]", BloodCrimson),
+                TooltipEntry.Bullet("[c/24F0FF:1. Phantom Twin (11s • 110 MP):] Summons a 5s ghost attacking foes (50% dmg). Recast to reposition, then detonate ([c/F2FCFF:+35 HP])."),
+                TooltipEntry.Bullet("[c/60E2F5:2. Spectral Chain-Reap (12s • 120 MP):] Invulnerable projectile-weaving dash chaining foes and releasing Lost Souls."),
+                TooltipEntry.Bullet("[c/FF2A56:3. Phase Shift (7s • 80 MP):] Toggles Ectoplasm / Bloodrage (+15% dmg, -15% DR, +50% speed) and clears nearby projectiles."),
+                TooltipEntry.Bullet("[c/FF6C8A:4. Wraith Cyclone (20s • 180 MP):] Invulnerable boss cyclone and safe disengage."),
 
                 TooltipEntry.Quote(
                     "«Two cursed edges bound by sorrow and fury—neither living nor dead escapes the spin.»"
